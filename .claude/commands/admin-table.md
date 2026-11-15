@@ -1,0 +1,57 @@
+TRIGGER when: user asks to convert an admin list page to the data table, add a column, sorting, bulk actions, CSV export, column show/hide or row density to an admin list, or to turn an add/edit modal into a full entry page; or mentions DataTable, EntryPage, FormSection, FormField, BulkBar, StatusTabs, FilterSelect, tablePrefsStore, sortFields, listOrderings, bulk-delete, bulk-status.
+
+# admin-table — Corporate data table and entry page
+
+Every admin listing uses one `DataTable`, and every add/edit form is a full page built on `EntryPage`. Students is the reference implementation (piloted 2026-11-15). Design: corporate density in the Warm Storybook theme (Fredoka titles, warm grounds, wash status chips, orange primary pill). The "niche and avant garde" rule does not apply to admin tables and entry forms; it still applies to the landing page and portal.
+
+---
+
+## Files
+
+| File                                                                     | Role                                                                                                                                                                                                                                 |
+| ------------------------------------------------------------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| `components/ui/data-table/DataTable.tsx`                                 | Card frame: tabs slot, toolbar or bulk bar, table (md and up), stacked list (phones), footer. Owns selection, CSV export, bulk delete confirm                                                                                        |
+| `components/ui/data-table/types.ts`                                      | `Column<T>` (`id`, `header`, `cell(row, { compact })`, `sortKey?`, `align?`, `hideable?`, `defaultHidden?`, `csv?`), `SortState`, `FilterOption`                                                                                     |
+| `components/ui/data-table/*`                                             | `SortableHeader`, `ColumnsMenu`, `DensityToggle`, `TableFooter`, `BulkBar`, `BulkMenu`, `StatusTabs`, `FilterSelect`, `MobileSortSelect`, `TableCheckbox`, `CheckboxMark`, `TableSkeleton`, `StatusChip`, `AvatarCell`, `ClassLabel` |
+| `components/ui/entry/*`                                                  | `EntryPage` (sticky header, sections, side panel, phone save bar, beforeunload), `FormSection`, `FormField`, `SegmentedControl`, `SectionNav`, `RecordCard`                                                                          |
+| `components/ui/PageHeader.tsx`                                           | List page title row: group breadcrumb, Fredoka h1, subtitle, actions                                                                                                                                                                 |
+| `components/ui/styles.ts`                                                | Class strings: `primaryButton`, `secondaryButton`, `toolButton`, `rowActionButton`, `rowDeleteButton`, `bulkButton`, `menuPanel`, `eyebrow`, `inputClass()`                                                                          |
+| `store/tablePrefsStore.ts`                                               | Persisted (`kinder-table-prefs`): global `density`, per-table `hidden` columns and `limits` (rows per page)                                                                                                                          |
+| `hooks/useOptimisticRemove.ts`                                           | Optimistic delete of 1..n ids across every cached list page (the CLAUDE.md pattern, generalised)                                                                                                                                     |
+| `lib/fetchAllPages.ts`, `lib/chunk.ts`, `lib/csv.ts`, `lib/pageItems.ts` | Export and "select all N" fetch, 100-id bulk chunks, CSV with BOM, pager numbers                                                                                                                                                     |
+| `backend/src/lib/listQuery.ts`                                           | `sortFields([...])` zod fields, `listOrderings()` (adds the `id` tie-break), `bulkIdsSchema` (1..100 uuids)                                                                                                                          |
+
+---
+
+## Converting a module (in this order)
+
+1. **Backend list sort**: spread `...sortFields(['col', ...])` into the route's query schema (only columns on the table itself), then replace the fixed `.order()` with `for (const [c, o] of listOrderings(sort, order, DEFAULTS)) query = query.order(c, o)`. Keep the route's old ordering as `DEFAULTS`.
+2. **Backend bulk**: `POST /bulk-delete` (soft delete with `auditDelete`, `.in('id', ids).is('deleted_at', null).select('id')`, returns `{ updated }`) and, if the module has a status, `POST /bulk-status` (`bulkIdsSchema.extend({ status: z.enum([...]) })`). Body through `sanitiseStrings`. Generic 500 message. Tests: default ordering, whitelisted sort, rejected column, both bulk endpoints, 400 cases, 500.
+3. **api.ts**: add `sort?`, `order?` to the filters type; `bulkDelete(ids)`, `bulkStatus(ids, status)`.
+4. **Store**: add `sort`, `order` (initial = backend default) and `setSort(sort, order)` that resets page to 1. Add a store test.
+5. **Columns hook** `pages/<module>/use<Module>Columns.tsx`: one `Column` per field, `hideable: false` on the primary column, `sortKey` only where the backend allows it, `csv` on every column worth exporting (add `defaultHidden` columns for fields that only matter in the export, e.g. email).
+6. **Phone row** `components/<Module>MobileRow.tsx` (a `Link` to the record, chip on the right, two muted lines) and **row actions** `components/<Module>RowActions.tsx` (`rowActionButton` links, `rowDeleteButton`).
+7. **Page**: `PageHeader` + `DataTable`. Limit from `useTablePrefsStore((s) => s.limits[TABLE_ID] ?? DEFAULT)`, include `limit` and `sort/order` in the query key, `selectionKey={JSON.stringify(filters)}`, `fetchAll` via `fetchAllPages`, single and bulk delete through one `useOptimisticRemove`, single-row `DeleteDialog` at page level.
+8. **Entry page** `pages/<module>-form/<Module>FormPage.tsx` for `/new` and `/:id/edit`: `useDiscardGuard(leave)` (its `isDirty` feeds `EntryPage`), fill the form once per id with a `loadedFor` ref, `FormSection` per group with `FormField` children, `RecordCard` + Delete button in `aside`, `DiscardDialog` and `DeleteDialog` after `EntryPage`. "Save and add another" only on `/new`.
+9. **Routes** in `App.tsx` (lazy import, `ErrorBoundary` + `Suspense`), point every old "open modal" call at the routes (pass `state: { from }` when returning somewhere other than the list), then delete the modal and the card.
+10. **Strings** in `translations.ts`, both `en` and `ms`. Reuse `table*` and `entry*` keys.
+11. Update the module's skill file and this file's change log.
+
+---
+
+## Gotchas
+
+- **Joined columns cannot be server-sorted** (class name, parent name): leave `sortKey` off. Sorting the current page client-side would lie across pages.
+- **DataTable must not get `overflow-hidden`**: the Columns and Change status menus drop out of it. The toolbar and bulk bar round their own top corners with `first:rounded-t-[22px]` when there are no tabs.
+- **Selection is per page** until "Select all N" is pressed; then `getIds()` fetches every matching id (cap 5000 in `fetchAllPages`) and bulk calls go out in chunks of 100. Selection clears when `selectionKey` changes and drops ids that leave the page.
+- **Row toggles use functional `setSelected`**: fast successive clicks otherwise lost ticks.
+- **Status tab counts**: only the active tab shows a count (`meta.total`). Per-status counts would need an extra query per tab.
+- **Leaving an entry page** asks via `DiscardDialog` for Back/Cancel and via `beforeunload` for tab close/reload. Sidebar links are not guarded: the app uses `BrowserRouter`, and `useBlocker` needs a data router.
+- **Export** writes every column with a `csv` accessor, visible or not, for all rows matching the filters (or only the ticked rows on the page).
+- **Seeing it without a backend**: build a harness with the project's Vite CLI and a config in the scratchpad (`root` = frontend, `envDir` = scratchpad so `.env` is not loaded, `define` dummy Supabase vars, `resolve.dedupe` for react/router/query/sonner, IIFE output), mock `api.defaults.adapter`, and screenshot with headless Edge. Force the theme with `classList.toggle('dark', ...)` after `setState`, because the shared browser profile rehydrates the last theme.
+
+---
+
+## Change log
+
+- 2026-11-15: Created with the Students pilot: shared DataTable, entry page shell, backend `listQuery` helpers.

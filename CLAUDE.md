@@ -120,6 +120,8 @@ portfolio_reports  (id, student_id→students, term, teacher_comment, principal_
 
 **Design direction: niche and avant garde, never a popular template.** Applies to every session, subagent and teammate doing design work here. Before proposing a layout, name the stock pattern it would be and pick something else: dot-paginated card carousel, bento grid, glass cards, gradient-text centred hero, three-icon feature row, default component-library card grid, purple gradient blobs, marquee logo strip, emoji bullets, generic stats row. Build the idea out of this project's own language instead (scallop joins, paper grain, washes, doodles, stickers, the mascot). Worked example: the phone gallery is `GalleryBlinds`, photos edge to edge biting into each other with the section scallop, not a swipe carousel. The hard rules below (dark mode, mobile, animation gating, no emojis) still apply. When delegating design to a subagent, put this paragraph in the brief.
 
+**Exception: admin lists and add/edit forms are corporate** (user's call, November 2026): one shared `DataTable` for every listing and a full-page `EntryPage` for every add/edit form, in the Warm Storybook theme. Follow the `/admin-table` skill.
+
 - Fonts: Nunito for body and labels; **Fredoka (`font-fun`) for page titles, section headings and big numbers**. Page `<h1>`: `font-fun font-bold text-2xl md:text-3xl`. Titan One (`font-bubble`) is reserved for outlined landing watermarks via `OutlineWatermark`; never use it for readable text.
 - Brand brights: `kinder-orange` (#FF6B35), `kinder-blue` (#4D96FF), `kinder-green` (#6BCB77), `kinder-yellow` (#FFD93D), `kinder-purple` (#C77DFF), `kinder-pink` (#FF85A2). Buttons, stickers, icon strokes and chart series only, never full section backgrounds.
 - **Section washes** (`bg-wash-sky|mint|butter|blush|lavender|peach|ocean`) with matching **ink** text (`text-ink-*`): CSS-var driven, pastel in light and a night tint in dark, so they need no `dark:` variant. Icon tiles are `rounded-2xl` with a wash background and the matching ink icon; map blue to sky, purple to lavender, green to mint, orange to peach, yellow to butter, pink to blush.
@@ -139,6 +141,7 @@ portfolio_reports  (id, student_id→students, term, teacher_comment, principal_
 
 ## Modals, Deletes and Toasts
 
+- Add/edit is moving from modals to entry pages (`/admin/<module>/new`, `/admin/<module>/:id/edit`, see `/admin-table`); Students is done. Modules not yet converted keep the modal rules below.
 - Add/edit modals live in `components/admin/` and take `null` (add) or the record (edit). Every `useMutation` has `onSuccess` (`invalidateQueries` + `toast.success`) and `onError` (`toast.error`). Toasts use `sonner`: `toast.success('Student updated')`, `toast.error('Failed to save student. Please try again.')`.
 - **Delete confirmation**: never `window.confirm()`. Use `DeleteDialog` (`components/ui/DeleteDialog.tsx`; props `show`, `itemName?`, `onConfirm`, `onCancel`). `onConfirm` closes the dialog before firing the mutation.
   - Card or row components: local `showDelete` state; render `<DeleteDialog>` as the last child of the wrapper, or outside via a Fragment when the wrapper is a `<Link>` or `<tr>`.

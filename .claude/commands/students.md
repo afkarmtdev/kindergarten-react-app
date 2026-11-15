@@ -8,21 +8,25 @@ How students are created, edited, listed and linked to parents, and how the prof
 
 ## Files
 
-| Layer    | File                                                     | Role                                                                       |
-| -------- | -------------------------------------------------------- | -------------------------------------------------------------------------- |
-| Backend  | `backend/src/routes/students.ts`                         | CRUD, paginated list, `/count`, `/bulk`, `/:id/timeline`                   |
-| Backend  | `backend/src/lib/parentLinks.ts`                         | `activeParent()`, `hasLiveStudent()` for nested `parent_students` selects  |
-| Backend  | `backend/src/lib/timeline.ts`                            | Timeline cursor parse + merge-and-page (`pageTimeline`)                    |
-| Backend  | `backend/src/routes/students.test.ts`                    | Route tests (mockSupabase; spy pattern for asserting writes)               |
-| Frontend | `frontend/src/pages/students/StudentsPage.tsx`           | Grid, 12/page, search + class/gender/status filters                        |
-| Frontend | `frontend/src/pages/students/components/StudentCard.tsx` | Card with birthday badge, edit/delete                                      |
-| Frontend | `frontend/src/components/admin/StudentModal.tsx`         | Add/edit form, includes parent name/email/phone                            |
-| Frontend | `frontend/src/components/admin/BulkImportModal.tsx`      | CSV import, client-side row validation, calls `studentsApi.bulkImport`     |
-| Frontend | `frontend/src/pages/student-profile/`                    | Profile page; `PortalAccessCard` uses **parentsApi**, not studentsApi      |
-| Frontend | `frontend/src/store/studentsStore.ts`                    | page, search, filters, modal state                                         |
-| API      | `studentsApi` in `frontend/src/lib/api.ts`               | getAll, getCount, getById, create, update, delete, bulkImport, getTimeline |
+| Layer    | File                                                  | Role                                                                                               |
+| -------- | ----------------------------------------------------- | -------------------------------------------------------------------------------------------------- |
+| Backend  | `backend/src/routes/students.ts`                      | CRUD, paginated list, `/count`, `/bulk`, `/:id/timeline`                                           |
+| Backend  | `backend/src/lib/parentLinks.ts`                      | `activeParent()`, `hasLiveStudent()` for nested `parent_students` selects                          |
+| Backend  | `backend/src/lib/timeline.ts`                         | Timeline cursor parse + merge-and-page (`pageTimeline`)                                            |
+| Backend  | `backend/src/routes/students.test.ts`                 | Route tests (mockSupabase; spy pattern for asserting writes)                                       |
+| Frontend | `frontend/src/pages/students/StudentsPage.tsx`        | `DataTable` list: status tabs, search, class/gender filters, sort, bulk                            |
+| Frontend | `frontend/src/pages/students/useStudentColumns.tsx`   | Column definitions (cells, sort keys, CSV values)                                                  |
+| Frontend | `frontend/src/pages/students/components/`             | `StudentMobileRow` (phone layout), `StudentRowActions` (view/edit/delete)                          |
+| Frontend | `frontend/src/pages/students/studentStatus.ts`        | Status chip tone + label, shared by table and entry page                                           |
+| Frontend | `frontend/src/pages/student-form/StudentFormPage.tsx` | Entry page for `/admin/students/new` and `/admin/students/:id/edit`                                |
+| Frontend | `frontend/src/components/admin/BulkImportModal.tsx`   | CSV import, client-side row validation, calls `studentsApi.bulkImport`                             |
+| Frontend | `frontend/src/pages/student-profile/`                 | Profile page; `PortalAccessCard` uses **parentsApi**, not studentsApi                              |
+| Frontend | `frontend/src/store/studentsStore.ts`                 | page, search, filters, sort + order (modal fields are unused leftovers)                            |
+| API      | `studentsApi` in `frontend/src/lib/api.ts`            | getAll, getCount, getById, create, update, delete, bulkDelete, bulkStatus, bulkImport, getTimeline |
 
-Routes: `GET /count`, `GET /`, `GET /:id/timeline`, `GET /:id`, `POST /bulk`, `POST /`, `PUT /:id`, `DELETE /:id` (soft delete).
+Routes: `GET /count`, `GET /` (`?sort=&order=`), `GET /:id/timeline`, `GET /:id`, `POST /bulk` (CSV import), `POST /bulk-delete`, `POST /bulk-status`, `POST /`, `PUT /:id`, `DELETE /:id` (soft delete).
+
+Shared table and entry shells: see `/admin-table`.
 
 ---
 
@@ -71,6 +75,10 @@ Seven sources (attendance, portfolio entries, art wall, paid fees, report cards,
 - A timeline cursor that ends on a date with `<`/`lt` loses the rest of that day's events. Keep the `date|n` format and the fixed same-day order.
 - Untyped supabase-js infers nested selects as arrays even for many-to-one joins (`parents(...)`); go through `Record<string, unknown>` and cast to the real single-object shape.
 - Error responses are generic (`Failed to create student`, `Student not found`); the real Postgres message is in the backend log.
+- **Sortable columns are whitelisted** in `paginationSchema` (`full_name`, `date_of_birth`, `gender`, `status`, `created_at`). Class and parent come from joined tables, so their headers are not sortable; any other `?sort=` value is a 400.
+- `POST /bulk` is the CSV import; bulk delete and bulk status are `/bulk-delete` and `/bulk-status` (max 100 ids each; the page chunks larger selections).
+- The entry page fills the form **once per student id** (`loadedFor` ref), so a background refetch of `['student', id]` never wipes what the admin is typing. Profile Edit navigates there with `state.from`, and saving returns to that path.
+- The class dropdown lists active classes only; an edited student in a graduated class gets that class added as an extra option so the field is not blank.
 
 ---
 
@@ -89,3 +97,4 @@ Seven sources (attendance, portfolio entries, art wall, paid fees, report cards,
 - 2026-10-03: Changing the parent email on the form replaces the shown parent instead of adding a second one; earliest-link rule; POST/PUT responses show the saved parent; PUT returns 404 for a missing student.
 - 2026-10-03: `:id` params validated with `isValidUUID()` (400 `Invalid ID`); tests use UUID path ids (`SID`, `MISSING_ID`). An emailless shown parent gets the entered email instead of being replaced.
 - 2026-10-03: Timeline no longer drops events at page boundaries (`date|n` cursor, `lib/timeline.ts`); undated artworks placed on their upload day; incidents and report cards have id tie-breaks.
+- 2026-11-15: Pilot of the corporate admin table and entry page: StudentsPage is a `DataTable` (sort, column show/hide, density, CSV export, bulk delete/status); StudentModal and StudentCard removed in favour of `StudentFormPage` routes.
