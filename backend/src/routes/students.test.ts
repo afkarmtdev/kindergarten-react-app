@@ -1300,3 +1300,126 @@ describe('malformed :id', () => {
     expect(json.error).toBe('Invalid ID')
   })
 })
+
+// ── Sorting ──────────────────────────────────────────────────────────────────
+
+describe('GET / — sorting', () => {
+  // Records every .order() call the list query makes
+  async function orderCallsFor(path: string) {
+    const orders: unknown[][] = []
+    const originalFrom = mockSupabase.from
+    mockSupabase.from = (table: string) => {
+      const chain = originalFrom(table)
+      chain.order = (...args: unknown[]) => {
+        orders.push(args)
+        return chain
+      }
+      return chain
+    }
+    try {
+      const res = await students.request(path)
+      return { res, orders }
+    } finally {
+      mockSupabase.from = originalFrom
+    }
+  }
+
+  test('defaults to full_name ascending with an id tie-break', async () => {
+    setMockResponse('students', { data: [], error: null, count: 0 })
+    const { res, orders } = await orderCallsFor('/')
+    expect(res.status).toBe(200)
+    expect(orders).toEqual([
+      ['full_name', { ascending: true }],
+      ['id', { ascending: true }],
+    ])
+  })
+
+  test('sorts by a whitelisted column in the requested order', async () => {
+    setMockResponse('students', { data: [], error: null, count: 0 })
+    const { res, orders } = await orderCallsFor('/?sort=date_of_birth&order=desc')
+    expect(res.status).toBe(200)
+    expect(orders).toEqual([
+      ['date_of_birth', { ascending: false }],
+      ['id', { ascending: true }],
+    ])
+  })
+
+  test('rejects a column that is not whitelisted', async () => {
+    const res = await students.request('/?sort=portal_pin_hash')
+    expect(res.status).toBe(400)
+  })
+})
+
+// ── Bulk actions ─────────────────────────────────────────────────────────────
+
+describe('POST /bulk-delete and /bulk-status', () => {
+  const ID2 = '00000000-0000-0000-0000-0000000000a2'
+  const post = (path: string, body: unknown) =>
+    students.request(path, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(body),
+    })
+
+  test('bulk-delete soft deletes and returns how many rows changed', async () => {
+    const writes: unknown[][] = []
+    const originalFrom = mockSupabase.from
+    mockSupabase.from = (table: string) => {
+      const chain = originalFrom(table)
+      chain.update = (...args: unknown[]) => {
+        writes.push(args)
+        return chain
+      }
+      return chain
+    }
+    setMockResponse('students', { data: [{ id: SID }, { id: ID2 }], error: null })
+    try {
+      const res = await post('/bulk-delete', { ids: [SID, ID2] })
+      expect(res.status).toBe(200)
+      expect((await res.json()).updated).toBe(2)
+    } finally {
+      mockSupabase.from = originalFrom
+    }
+    const payload = writes[0][0] as Record<string, unknown>
+    expect(typeof payload.deleted_at).toBe('string')
+  })
+
+  test('bulk-status sets the status and returns how many rows changed', async () => {
+    const writes: unknown[][] = []
+    const originalFrom = mockSupabase.from
+    mockSupabase.from = (table: string) => {
+      const chain = originalFrom(table)
+      chain.update = (...args: unknown[]) => {
+        writes.push(args)
+        return chain
+      }
+      return chain
+    }
+    setMockResponse('students', { data: [{ id: SID }], error: null })
+    try {
+      const res = await post('/bulk-status', { ids: [SID], status: 'graduated' })
+      expect(res.status).toBe(200)
+      expect((await res.json()).updated).toBe(1)
+    } finally {
+      mockSupabase.from = originalFrom
+    }
+    expect((writes[0][0] as Record<string, unknown>).status).toBe('graduated')
+  })
+
+  test.each([
+    ['/bulk-delete', { ids: [] }],
+    ['/bulk-delete', { ids: ['not-a-uuid'] }],
+    ['/bulk-status', { ids: [SID] }],
+    ['/bulk-status', { ids: [SID], status: 'expelled' }],
+  ])('%s rejects %j with 400', async (path, body) => {
+    const res = await post(path, body)
+    expect(res.status).toBe(400)
+  })
+
+  test('returns a generic 500 when the update fails', async () => {
+    setMockResponse('students', { data: null, error: { message: 'boom' } })
+    const res = await post('/bulk-delete', { ids: [SID] })
+    expect(res.status).toBe(500)
+    expect((await res.json()).error).toBe('Failed to delete students')
+  })
+})

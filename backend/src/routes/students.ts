@@ -7,6 +7,7 @@ import { auditCreate, auditUpdate, auditDelete } from '../lib/audit'
 import { logger } from '../lib/logger'
 import { activeParent, type ParentLink } from '../lib/parentLinks'
 import { isValidUUID } from '../lib/validation'
+import { sortFields, listOrderings, bulkIdsSchema } from '../lib/listQuery'
 import {
   pageTimeline,
   parseTimelineCursor,
@@ -153,6 +154,8 @@ const paginationSchema = z.object({
     .optional()
     .transform((v) => v === 'true'),
   status: z.enum(['active', 'graduated', 'inactive', '']).optional(),
+  // Class and parent live in joined tables, so they cannot be server-sorted
+  ...sortFields(['full_name', 'date_of_birth', 'gender', 'status', 'created_at']),
 })
 
 // GET /count — lightweight active student count (no joins)
@@ -167,7 +170,8 @@ students.get('/count', async (c) => {
 
 // GET all students (paginated + filtered)
 students.get('/', zValidator('query', paginationSchema), async (c) => {
-  const { page, limit, search, class_id, gender, birthday_today, status } = c.req.valid('query')
+  const { page, limit, search, class_id, gender, birthday_today, status, sort, order } =
+    c.req.valid('query')
   const from = (page - 1) * limit
   const to = from + limit - 1
 
@@ -177,8 +181,13 @@ students.get('/', zValidator('query', paginationSchema), async (c) => {
       count: 'exact',
     })
     .is('deleted_at', null)
-    .order('full_name')
     .range(from, to)
+
+  for (const [column, options] of listOrderings(sort, order, [
+    ['full_name', { ascending: true }],
+  ])) {
+    query = query.order(column, options)
+  }
 
   if (search) {
     query = query.ilike('full_name', `%${search}%`)
@@ -632,6 +641,44 @@ students.delete('/:id', async (c) => {
     return c.json({ error: 'Failed to delete student' }, 500)
   }
   return c.json({ message: 'Student deleted' })
+})
+
+// POST /bulk-delete — soft delete up to 100 students
+students.post('/bulk-delete', zValidator('json', bulkIdsSchema), async (c) => {
+  const { ids } = sanitiseStrings(c.req.valid('json'))
+  const { data, error } = await supabase
+    .from('students')
+    .update(auditDelete(c))
+    .in('id', ids)
+    .is('deleted_at', null)
+    .select('id')
+
+  if (error) {
+    logger.error({ error: error.message }, 'Failed to bulk delete students')
+    return c.json({ error: 'Failed to delete students' }, 500)
+  }
+  return c.json({ updated: data?.length ?? 0 })
+})
+
+// POST /bulk-status — set the status of up to 100 students
+const bulkStatusSchema = bulkIdsSchema.extend({
+  status: z.enum(['active', 'graduated', 'inactive']),
+})
+
+students.post('/bulk-status', zValidator('json', bulkStatusSchema), async (c) => {
+  const { ids, status } = sanitiseStrings(c.req.valid('json'))
+  const { data, error } = await supabase
+    .from('students')
+    .update({ status, ...auditUpdate(c) })
+    .in('id', ids)
+    .is('deleted_at', null)
+    .select('id')
+
+  if (error) {
+    logger.error({ error: error.message }, 'Failed to bulk update student status')
+    return c.json({ error: 'Failed to update students' }, 500)
+  }
+  return c.json({ updated: data?.length ?? 0 })
 })
 
 // Portal access (access code, PIN, revoke) is managed per parent in routes/parents.ts
