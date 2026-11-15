@@ -1,20 +1,35 @@
-import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query'
-import { useState, useEffect } from 'react'
+import { useEffect, useState } from 'react'
+import { Link } from 'react-router-dom'
+import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { toast } from 'sonner'
-import { Plus, User, Filter, Upload } from 'lucide-react'
-import { studentsApi, classesApi } from '@/lib/api'
+import { Plus, RefreshCw, Upload, User } from 'lucide-react'
+import { classesApi, studentsApi } from '@/lib/api'
+import { chunk } from '@/lib/chunk'
+import { fetchAllPages } from '@/lib/fetchAllPages'
 import { useStudentsStore } from '@/store/studentsStore'
-import { Pagination } from '@/components/ui/Pagination'
-import { SearchBar } from '@/components/ui/SearchBar'
-import { StudentCardSkeleton, EmptyState } from '@/components/ui/Skeletons'
-import { StudentModal } from '@/components/admin/StudentModal'
-import { BulkImportModal } from '@/components/admin/BulkImportModal'
+import { useTablePrefsStore } from '@/store/tablePrefsStore'
 import { useT } from '@/hooks/useT'
 import { usePageTitle } from '@/hooks/usePageTitle'
-import { StudentCard } from './components/StudentCard'
-import type { Student } from '@/types'
+import { useOptimisticRemove } from '@/hooks/useOptimisticRemove'
+import { SearchBar } from '@/components/ui/SearchBar'
+import { EmptyState } from '@/components/ui/Skeletons'
+import { DeleteDialog } from '@/components/ui/DeleteDialog'
+import { PageHeader } from '@/components/ui/PageHeader'
+import { primaryButton, secondaryButton } from '@/components/ui/styles'
+import { DataTable } from '@/components/ui/data-table/DataTable'
+import { FilterSelect } from '@/components/ui/data-table/FilterSelect'
+import { StatusTabs } from '@/components/ui/data-table/StatusTabs'
+import { BulkMenu } from '@/components/ui/data-table/BulkMenu'
+import { BulkImportModal } from '@/components/admin/BulkImportModal'
+import type { Student, StudentStatus } from '@/types'
+import { useStudentColumns } from './useStudentColumns'
+import { StudentMobileRow } from './components/StudentMobileRow'
+import { StudentRowActions } from './components/StudentRowActions'
+import { STUDENT_STATUS, STUDENT_STATUSES } from './studentStatus'
 
-const LIMIT = 12
+const TABLE_ID = 'students'
+const DEFAULT_LIMIT = 12
+const BULK_LIMIT = 100
 
 export function StudentsPage() {
   usePageTitle('Students')
@@ -26,248 +41,224 @@ export function StudentsPage() {
     classFilter,
     genderFilter,
     statusFilter,
+    sort,
+    order,
     setPage,
     setSearch,
     setClassFilter,
     setGenderFilter,
     setStatusFilter,
+    setSort,
   } = useStudentsStore()
+  const limit = useTablePrefsStore((s) => s.limits[TABLE_ID] ?? DEFAULT_LIMIT)
+  const columns = useStudentColumns()
 
-  const [modalOpen, setModalOpen] = useState(false)
-  const [editingStudent, setEditingStudent] = useState<Student | null>(null)
   const [bulkModalOpen, setBulkModalOpen] = useState(false)
+  const [deleting, setDeleting] = useState<Student | null>(null)
+
+  const filters = {
+    search,
+    class_id: classFilter,
+    gender: genderFilter,
+    status: statusFilter,
+    sort,
+    order,
+  }
 
   const { data: classesData } = useQuery({
     queryKey: ['classes', { page: 1, search: '', status: 'active' }],
     queryFn: () => classesApi.getAll({ limit: 50, status: 'active' }),
     staleTime: 60_000,
   })
-
   const classes = classesData?.data ?? []
 
   const { data, isLoading, isFetching } = useQuery({
-    queryKey: [
-      'students',
-      { page, search, class_id: classFilter, gender: genderFilter, status: statusFilter },
-    ],
-    queryFn: () =>
-      studentsApi.getAll({
-        page,
-        limit: LIMIT,
-        search,
-        class_id: classFilter,
-        gender: genderFilter,
-        status: statusFilter,
-      }),
+    queryKey: ['students', { page, limit, ...filters }],
+    queryFn: () => studentsApi.getAll({ page, limit, ...filters }),
     placeholderData: (prev) => prev,
     staleTime: 30_000,
   })
-
-  const deleteMutation = useMutation({
-    mutationFn: studentsApi.delete,
-    onMutate: async (id: string) => {
-      await queryClient.cancelQueries({ queryKey: ['students'] })
-      const snapshot = queryClient.getQueriesData<{
-        data: { id: string }[]
-        meta: { total: number }
-      }>({ queryKey: ['students'] })
-      queryClient.setQueriesData<{ data: { id: string }[]; meta: { total: number } }>(
-        { queryKey: ['students'] },
-        (old) =>
-          old?.data
-            ? {
-                ...old,
-                data: old.data.filter((item) => item.id !== id),
-                meta: { ...old.meta, total: Math.max(0, (old.meta?.total ?? 1) - 1) },
-              }
-            : old
-      )
-      return { snapshot }
-    },
-    onSuccess: () => {
-      toast.success('Student removed')
-    },
-    onError: (_err, _id, ctx) => {
-      ctx?.snapshot?.forEach(([key, data]) => queryClient.setQueryData(key, data))
-      toast.error('Failed to remove student. Please try again.')
-    },
-    onSettled: () => {
-      queryClient.invalidateQueries({ queryKey: ['students'] })
-    },
-  })
-
   const students = data?.data ?? []
   const meta = data?.meta
 
+  // Warm the next page so paging feels instant
   useEffect(() => {
     if (data && page < data.meta.totalPages) {
+      const next = { page: page + 1, limit, search, class_id: classFilter, gender: genderFilter }
       queryClient.prefetchQuery({
-        queryKey: [
-          'students',
-          {
-            page: page + 1,
-            search,
-            class_id: classFilter,
-            gender: genderFilter,
-            status: statusFilter,
-          },
-        ],
-        queryFn: () =>
-          studentsApi.getAll({
-            page: page + 1,
-            limit: LIMIT,
-            search,
-            class_id: classFilter,
-            gender: genderFilter,
-            status: statusFilter,
-          }),
+        queryKey: ['students', { ...next, status: statusFilter, sort, order }],
+        queryFn: () => studentsApi.getAll({ ...next, status: statusFilter, sort, order }),
         staleTime: 30_000,
       })
     }
-  }, [data, page, search, classFilter, genderFilter, statusFilter, queryClient])
+  }, [data, page, limit, search, classFilter, genderFilter, statusFilter, sort, order, queryClient])
 
-  const openAdd = () => {
-    setEditingStudent(null)
-    setModalOpen(true)
-  }
-  const openEdit = (s: Student) => {
-    setEditingStudent(s)
-    setModalOpen(true)
-  }
-  const closeModal = () => {
-    setModalOpen(false)
-    setEditingStudent(null)
-  }
+  const remove = useOptimisticRemove({
+    queryKey: ['students'],
+    remove: async (ids) => {
+      if (ids.length === 1) return studentsApi.delete(ids[0])
+      for (const group of chunk(ids, BULK_LIMIT)) await studentsApi.bulkDelete(group)
+    },
+    successMessage: (n) => (n === 1 ? 'Student removed' : `${n} students removed`),
+    errorMessage: 'Failed to remove students. Please try again.',
+  })
+
+  const statusMutation = useMutation({
+    mutationFn: async ({ ids, status }: { ids: string[]; status: StudentStatus }) => {
+      let updated = 0
+      for (const group of chunk(ids, BULK_LIMIT)) {
+        updated += (await studentsApi.bulkStatus(group, status)).updated
+      }
+      return updated
+    },
+    onSuccess: (updated) => {
+      queryClient.invalidateQueries({ queryKey: ['students'] })
+      toast.success(`Status updated for ${updated} students`)
+    },
+    onError: () => {
+      toast.error('Failed to update status. Please try again.')
+    },
+  })
+
+  const fetchAll = () =>
+    fetchAllPages((p, l) => studentsApi.getAll({ ...filters, page: p, limit: l }))
+
+  const statusOptions = STUDENT_STATUSES.map((s) => ({
+    value: s,
+    label: t(STUDENT_STATUS[s].label),
+  }))
+  const hasFilters = Boolean(search || classFilter || genderFilter)
 
   return (
-    <div className="p-4 md:p-8">
-      {/* Header */}
-      <div className="flex flex-col gap-4 md:flex-row md:items-center md:justify-between mb-6">
-        <div>
-          <h1 className="text-2xl md:text-3xl font-fun font-bold text-gray-900 dark:text-gray-100">
-            {t('students')}
-          </h1>
-          <p className="text-gray-500 dark:text-gray-400 mt-0.5 text-sm">
-            {meta ? `${meta.total} ${t('enrolled').toLowerCase()}` : t('loading')}
-          </p>
-        </div>
-        <div className="flex gap-2 w-full md:w-auto">
-          <button
-            onClick={() => setBulkModalOpen(true)}
-            className="flex items-center justify-center gap-2 border border-gray-200 dark:border-gray-700 text-gray-600 dark:text-gray-300 px-4 py-2.5 rounded-xl text-sm font-semibold hover:bg-gray-50 dark:hover:bg-gray-800 transition-all flex-1 md:flex-none"
-          >
-            <Upload size={16} />
-            {t('importCsv')}
-          </button>
-          <button
-            onClick={openAdd}
-            className="flex items-center justify-center gap-2 bg-kinder-orange text-white px-5 py-2.5 rounded-xl font-semibold hover:bg-orange-600 transition-colors flex-1 md:flex-none"
-          >
-            <Plus size={18} />
-            {t('addStudent')}
-          </button>
-        </div>
-      </div>
+    <div className="p-4 md:p-8 space-y-5">
+      <PageHeader
+        group={t('people')}
+        title={t('students')}
+        subtitle={meta ? t('studentsTotal', { n: meta.total }) : t('loading')}
+        actions={
+          <>
+            <button
+              type="button"
+              onClick={() => setBulkModalOpen(true)}
+              className={`${secondaryButton} flex-1 md:flex-none`}
+            >
+              <Upload size={16} />
+              {t('importCsv')}
+            </button>
+            <Link to="/admin/students/new" className={`${primaryButton} flex-1 md:flex-none`}>
+              <Plus size={16} />
+              {t('newStudent')}
+            </Link>
+          </>
+        }
+      />
 
-      {/* Filters */}
-      <div className="flex flex-wrap gap-3 mb-6">
-        <div className="w-full md:w-72">
-          <SearchBar value={search} onChange={setSearch} placeholder={t('searchStudents')} />
-        </div>
-
-        <select
-          value={classFilter}
-          onChange={(e) => setClassFilter(e.target.value)}
-          className="flex-1 md:flex-none border border-gray-200 dark:border-gray-700 rounded-xl px-3 py-2.5 text-sm bg-white dark:bg-gray-800 dark:text-gray-300 focus:outline-none focus:ring-2 focus:ring-kinder-orange/50 text-gray-600"
-        >
-          <option value="">{t('allClasses')}</option>
-          {classes.map((cls) => (
-            <option key={cls.id} value={cls.id}>
-              {cls.name}
-            </option>
-          ))}
-        </select>
-
-        <select
-          value={genderFilter}
-          onChange={(e) => setGenderFilter(e.target.value)}
-          className="flex-1 md:flex-none border border-gray-200 dark:border-gray-700 rounded-xl px-3 py-2.5 text-sm bg-white dark:bg-gray-800 dark:text-gray-300 focus:outline-none focus:ring-2 focus:ring-kinder-orange/50 text-gray-600"
-        >
-          <option value="">{t('allGenders')}</option>
-          <option value="male">{t('boys')}</option>
-          <option value="female">{t('girls')}</option>
-        </select>
-
-        <select
-          value={statusFilter}
-          onChange={(e) => setStatusFilter(e.target.value)}
-          className="flex-1 md:flex-none border border-gray-200 dark:border-gray-700 rounded-xl px-3 py-2.5 text-sm bg-white dark:bg-gray-800 dark:text-gray-300 focus:outline-none focus:ring-2 focus:ring-kinder-orange/50 text-gray-600"
-        >
-          <option value="">{t('allStatuses')}</option>
-          <option value="active">{t('statusActive')}</option>
-          <option value="graduated">{t('statusGraduated')}</option>
-          <option value="inactive">{t('statusInactive')}</option>
-        </select>
-
-        {(search || classFilter || genderFilter || statusFilter) && (
-          <button
-            onClick={() => {
-              setSearch('')
-              setClassFilter('')
-              setGenderFilter('')
-              setStatusFilter('')
-            }}
-            className="flex items-center gap-1.5 text-xs text-gray-500 dark:text-gray-400 hover:text-red-500 transition-colors border border-gray-200 dark:border-gray-700 rounded-xl px-3 py-2"
-          >
-            <Filter size={12} />
-            {t('clearFilters')}
-          </button>
-        )}
-      </div>
-
-      {/* Grid */}
-      <div
-        className={`transition-opacity duration-200 ${isFetching && !isLoading ? 'opacity-60' : 'opacity-100'}`}
-      >
-        {isLoading ? (
-          <div className="grid md:grid-cols-2 lg:grid-cols-3 gap-5">
-            {Array.from({ length: LIMIT }).map((_, i) => (
-              <StudentCardSkeleton key={i} />
-            ))}
-          </div>
-        ) : students.length === 0 ? (
+      <DataTable
+        tableId={TABLE_ID}
+        columns={columns}
+        rows={students}
+        isLoading={isLoading}
+        isFetching={isFetching}
+        sort={{ key: sort, order }}
+        onSortChange={(s) => setSort(s.key, s.order)}
+        page={page}
+        totalPages={meta?.totalPages ?? 0}
+        total={meta?.total ?? 0}
+        limit={limit}
+        onPageChange={setPage}
+        selectionKey={JSON.stringify(filters)}
+        tabs={
+          <StatusTabs
+            tabs={[{ value: '', label: t('all') }, ...statusOptions]}
+            value={statusFilter}
+            onChange={setStatusFilter}
+            count={meta?.total}
+          />
+        }
+        filters={
+          <>
+            <div className="w-full md:w-72">
+              <SearchBar
+                compact
+                value={search}
+                onChange={setSearch}
+                placeholder={t('searchStudents')}
+              />
+            </div>
+            <FilterSelect
+              className="flex-1 md:flex-none"
+              label={t('class')}
+              value={classFilter}
+              onChange={setClassFilter}
+              options={[
+                { value: '', label: t('all') },
+                ...classes.map((c) => ({ value: c.id, label: c.name })),
+              ]}
+            />
+            <FilterSelect
+              className="flex-1 md:flex-none"
+              label={t('gender')}
+              value={genderFilter}
+              onChange={setGenderFilter}
+              options={[
+                { value: '', label: t('all') },
+                { value: 'male', label: t('boys') },
+                { value: 'female', label: t('girls') },
+              ]}
+            />
+            {hasFilters && (
+              <button
+                type="button"
+                onClick={() => {
+                  setSearch('')
+                  setClassFilter('')
+                  setGenderFilter('')
+                }}
+                className="h-9 px-2 text-xs font-extrabold text-gray-500 dark:text-gray-400 hover:text-red-500 dark:hover:text-red-400 transition-colors"
+              >
+                {t('clearFilters')}
+              </button>
+            )}
+          </>
+        }
+        rowActions={(s) => <StudentRowActions student={s} onDelete={setDeleting} />}
+        mobileRow={(s) => <StudentMobileRow student={s} />}
+        emptyState={
           <EmptyState
             icon={User}
             title={t('noStudentsFound')}
             subtitle={search ? t('noResultsFor', { q: search }) : t('addFirstStudent')}
           />
-        ) : (
-          <div className="grid md:grid-cols-2 lg:grid-cols-3 gap-5">
-            {students.map((student: Student) => (
-              <StudentCard
-                key={student.id}
-                student={student}
-                onEdit={openEdit}
-                onDelete={(id) => deleteMutation.mutate(id)}
-              />
-            ))}
-          </div>
+        }
+        fetchAll={fetchAll}
+        exportName="students"
+        onBulkDelete={(ids) => remove.mutate(ids)}
+        bulkActions={({ getIds, clear }) => (
+          <BulkMenu
+            icon={RefreshCw}
+            label={t('tableChangeStatus')}
+            options={statusOptions}
+            onSelect={async (value) => {
+              const status = STUDENT_STATUSES.find((s) => s === value)
+              if (!status) return
+              const ids = await getIds()
+              clear()
+              statusMutation.mutate({ ids, status })
+            }}
+          />
         )}
-      </div>
+      />
 
-      {/* Pagination */}
-      {meta && meta.totalPages > 1 && (
-        <Pagination
-          page={page}
-          totalPages={meta.totalPages}
-          total={meta.total}
-          limit={LIMIT}
-          onPageChange={setPage}
-        />
-      )}
-
-      {/* Modals */}
-      <StudentModal open={modalOpen} onClose={closeModal} student={editingStudent} />
+      <DeleteDialog
+        show={!!deleting}
+        itemName={deleting?.full_name}
+        onConfirm={() => {
+          const id = deleting?.id
+          setDeleting(null)
+          if (id) remove.mutate([id])
+        }}
+        onCancel={() => setDeleting(null)}
+      />
       <BulkImportModal open={bulkModalOpen} onClose={() => setBulkModalOpen(false)} />
     </div>
   )

@@ -70,6 +70,17 @@ describe('studentsStore', () => {
     expect(useStudentsStore.getState().statusFilter).toBe('active')
   })
 
+  test('sort defaults to name A-Z; setSort resets page to 1', () => {
+    expect(useStudentsStore.getState().sort).toBe('full_name')
+    expect(useStudentsStore.getState().order).toBe('asc')
+    useStudentsStore.getState().setPage(4)
+    useStudentsStore.getState().setSort('created_at', 'desc')
+    const s = useStudentsStore.getState()
+    expect(s.sort).toBe('created_at')
+    expect(s.order).toBe('desc')
+    expect(s.page).toBe(1)
+  })
+
   test('setPage preserves search and filters', () => {
     useStudentsStore.getState().setSearch('test')
     useStudentsStore.getState().setClassFilter('Rose')

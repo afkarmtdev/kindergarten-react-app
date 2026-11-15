@@ -18,6 +18,8 @@ export interface StudentFilters {
   gender?: string
   birthday_today?: boolean
   status?: string
+  sort?: string
+  order?: 'asc' | 'desc'
 }
 
 export interface ClassFilters {
@@ -71,6 +73,10 @@ export const studentsApi = {
   create: (data: unknown) => api.post('/students', data).then((r) => r.data),
   update: (id: string, data: unknown) => api.put(`/students/${id}`, data).then((r) => r.data),
   delete: (id: string) => api.delete(`/students/${id}`).then((r) => r.data),
+  bulkDelete: (ids: string[]) =>
+    api.post<{ updated: number }>('/students/bulk-delete', { ids }).then((r) => r.data),
+  bulkStatus: (ids: string[], status: import('@/types').StudentStatus) =>
+    api.post<{ updated: number }>('/students/bulk-status', { ids, status }).then((r) => r.data),
   bulkImport: (students: Record<string, string>[]) =>
     api
       .post<{

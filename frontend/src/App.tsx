@@ -39,6 +39,9 @@ const StudentProfilePage = lazy(() =>
     default: m.StudentProfilePage,
   }))
 )
+const StudentFormPage = lazy(() =>
+  import('@/pages/student-form/StudentFormPage').then((m) => ({ default: m.StudentFormPage }))
+)
 const AttendancePage = lazy(() =>
   import('@/pages/attendance/AttendancePage').then((m) => ({ default: m.AttendancePage }))
 )
@@ -239,6 +242,26 @@ export default function App() {
                     <ErrorBoundary>
                       <Suspense fallback={<CuteLoader />}>
                         <StudentsPage />
+                      </Suspense>
+                    </ErrorBoundary>
+                  }
+                />
+                <Route
+                  path="students/new"
+                  element={
+                    <ErrorBoundary>
+                      <Suspense fallback={<CuteLoader />}>
+                        <StudentFormPage />
+                      </Suspense>
+                    </ErrorBoundary>
+                  }
+                />
+                <Route
+                  path="students/:id/edit"
+                  element={
+                    <ErrorBoundary>
+                      <Suspense fallback={<CuteLoader />}>
+                        <StudentFormPage />
                       </Suspense>
                     </ErrorBoundary>
                   }

@@ -1,9 +1,8 @@
 import { useState, useEffect } from 'react'
-import { useParams, Link } from 'react-router-dom'
-import { useQuery, useQueryClient } from '@tanstack/react-query'
+import { useParams, Link, useNavigate } from 'react-router-dom'
+import { useQuery } from '@tanstack/react-query'
 import { ArrowLeft, Pencil, BookOpen, Plus, FileText, Clock } from 'lucide-react'
 import { studentsApi, attendanceApi, portfolioEntriesApi, parentsApi } from '@/lib/api'
-import { StudentModal } from '@/components/admin/StudentModal'
 import { GeneratePortalAccessModal } from '@/components/admin/GeneratePortalAccessModal'
 import { PortfolioEntryModal } from '@/components/admin/PortfolioEntryModal'
 import { useT } from '@/hooks/useT'
@@ -32,9 +31,8 @@ const DOMAIN_LABEL: Record<string, string> = {
 export function StudentProfilePage() {
   const t = useT()
   const { id } = useParams<{ id: string }>()
-  const queryClient = useQueryClient()
+  const navigate = useNavigate()
   const [page, setPage] = useState(1)
-  const [editModalOpen, setEditModalOpen] = useState(false)
   const [portalModalOpen, setPortalModalOpen] = useState(false)
   const [portfolioModalOpen, setPortfolioModalOpen] = useState(false)
   const [editingEntry, setEditingEntry] = useState<PortfolioEntry | null>(null)
@@ -115,10 +113,9 @@ export function StudentProfilePage() {
         )
       : 0
 
-  const closeModal = () => {
-    setEditModalOpen(false)
-    queryClient.invalidateQueries({ queryKey: ['student', id] })
-  }
+  // The edit page returns here after saving
+  const openEdit = () =>
+    navigate(`/admin/students/${id}/edit`, { state: { from: `/admin/students/${id}` } })
 
   return (
     <div className="p-4 md:p-8">
@@ -133,7 +130,7 @@ export function StudentProfilePage() {
         </Link>
         {s && (
           <button
-            onClick={() => setEditModalOpen(true)}
+            onClick={openEdit}
             className="flex items-center gap-2 border border-gray-200 dark:border-gray-700 text-gray-600 dark:text-gray-300 px-4 py-2 rounded-xl text-sm font-semibold hover:border-kinder-blue hover:text-kinder-blue dark:hover:text-kinder-blue transition-all"
           >
             <Pencil size={14} />
@@ -159,7 +156,7 @@ export function StudentProfilePage() {
             stats={stats}
             presentRate={presentRate}
             totalAll={totalAll}
-            onEdit={() => setEditModalOpen(true)}
+            onEdit={openEdit}
           />
 
           <AttendanceHeatmap studentId={s.id} />
@@ -278,7 +275,6 @@ export function StudentProfilePage() {
         </>
       ) : null}
 
-      {s && <StudentModal open={editModalOpen} onClose={closeModal} student={s} />}
       {s && linkedParent && portalModalOpen && (
         <GeneratePortalAccessModal
           parentId={linkedParent.id}
