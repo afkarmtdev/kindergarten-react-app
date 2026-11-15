@@ -27,5 +27,13 @@ export function useDiscardGuard(onClose: () => void) {
 
   const cancelDiscard = () => setShowConfirm(false)
 
-  return { markDirty, resetDirty, requestClose, showConfirm, confirmDiscard, cancelDiscard }
+  return {
+    isDirty,
+    markDirty,
+    resetDirty,
+    requestClose,
+    showConfirm,
+    confirmDiscard,
+    cancelDiscard,
+  }
 }

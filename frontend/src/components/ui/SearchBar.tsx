@@ -6,6 +6,8 @@ interface SearchBarProps {
   onChange: (value: string) => void
   placeholder?: string
   debounceMs?: number
+  /** Shorter, toolbar-sized input for data tables */
+  compact?: boolean
 }
 
 export function SearchBar({
@@ -13,6 +15,7 @@ export function SearchBar({
   onChange,
   placeholder = 'Search...',
   debounceMs = 350,
+  compact = false,
 }: SearchBarProps) {
   const [local, setLocal] = useState(value)
 
@@ -34,7 +37,11 @@ export function SearchBar({
         type="text"
         value={local}
         onChange={(e) => setLocal(e.target.value)}
-        className="w-full pl-10 pr-9 py-2.5 bg-white dark:bg-gray-800 border border-gray-200 dark:border-gray-700 rounded-xl focus:outline-none focus:ring-2 focus:ring-kinder-orange/50 focus:border-kinder-orange text-sm text-gray-900 dark:text-gray-200 placeholder-gray-400 dark:placeholder-gray-500 transition-all"
+        className={
+          compact
+            ? 'w-full h-9 pl-10 pr-9 bg-gray-50 dark:bg-gray-950 border-2 border-gray-200 dark:border-gray-700 rounded-xl focus:outline-none focus:border-kinder-orange dark:focus:border-kinder-orange text-sm font-semibold text-gray-900 dark:text-gray-100 placeholder:font-normal placeholder-gray-400 dark:placeholder-gray-500 transition-colors'
+            : 'w-full pl-10 pr-9 py-2.5 bg-white dark:bg-gray-800 border border-gray-200 dark:border-gray-700 rounded-xl focus:outline-none focus:ring-2 focus:ring-kinder-orange/50 focus:border-kinder-orange text-sm text-gray-900 dark:text-gray-200 placeholder-gray-400 dark:placeholder-gray-500 transition-all'
+        }
         placeholder={placeholder}
       />
       {local && (

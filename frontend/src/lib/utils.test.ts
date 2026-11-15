@@ -1,5 +1,5 @@
 import { describe, test, expect, vi, afterEach } from 'vitest'
-import { isBirthdayToday, splitLastWord } from './utils'
+import { isBirthdayToday, splitLastWord, ageInYears, formatShortDate, hashIndex } from './utils'
 
 describe('isBirthdayToday', () => {
   afterEach(() => {
@@ -69,5 +69,43 @@ describe('splitLastWord', () => {
 
   test('handles an empty string', () => {
     expect(splitLastWord('')).toEqual(['', ''])
+  })
+})
+
+describe('ageInYears', () => {
+  const today = new Date(2026, 10, 15) // 15 Nov 2026
+
+  test('counts whole years, before and after the birthday', () => {
+    expect(ageInYears('2021-03-14', today)).toBe(5)
+    expect(ageInYears('2020-11-15', today)).toBe(6)
+    expect(ageInYears('2020-11-16', today)).toBe(5)
+  })
+
+  test('returns null for an empty, malformed or future date', () => {
+    expect(ageInYears('', today)).toBeNull()
+    expect(ageInYears('14/03/2021', today)).toBeNull()
+    expect(ageInYears('2027-01-01', today)).toBeNull()
+  })
+})
+
+describe('formatShortDate', () => {
+  test('formats a date-only string without shifting the day', () => {
+    expect(formatShortDate('2021-03-14', 'en')).toBe('14 Mar 2021')
+  })
+
+  test('returns an empty string for missing or invalid input', () => {
+    expect(formatShortDate(null, 'en')).toBe('')
+    expect(formatShortDate('not a date', 'en')).toBe('')
+  })
+})
+
+describe('hashIndex', () => {
+  test('is stable and within range', () => {
+    expect(hashIndex('Melur', 6)).toBe(hashIndex('Melur', 6))
+    for (const s of ['', 'a', 'Mawar', 'Kenanga (2026)']) {
+      const i = hashIndex(s, 6)
+      expect(i).toBeGreaterThanOrEqual(0)
+      expect(i).toBeLessThan(6)
+    }
   })
 })

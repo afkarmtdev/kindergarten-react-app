@@ -3,7 +3,7 @@ import { Loader } from 'lucide-react'
 import { useT } from '@/hooks/useT'
 import type { TranslationKey } from '@/lib/translations'
 
-function Bone({ className = '' }: { className?: string }) {
+export function Bone({ className = '' }: { className?: string }) {
   return (
     <div
       className={`bg-gradient-to-r from-gray-100 via-gray-200 to-gray-100 dark:from-gray-800 dark:via-gray-700 dark:to-gray-800 bg-[length:200%_100%] animate-shimmer rounded-xl ${className}`}
