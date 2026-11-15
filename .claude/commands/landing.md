@@ -2,7 +2,7 @@ TRIGGER when: user mentions the landing page, LandingPage, the public website, h
 
 # landing — Landing Page Module
 
-How the public marketing page is assembled, where its school-written content comes from, and what to touch when a section is added. Read before changing `LandingPage.tsx`, any `pages/landing/components/*`, a Settings > Website panel, or the `landing_content` schema. Visual rules (washes, depth stack, doodles, dark mode) are in `CLAUDE.md` under Design System; mascot rules are in `/build-a-bear`.
+How the public marketing page is assembled, where its school-written content comes from, and what to touch when a section is added. Read before changing `LandingPage.tsx`, any `pages/landing/components/*`, a Settings > Website panel, or the `landing_content` schema. Landing visual rules (washes, depth stack, doodles, dark mode) are under Visual rules below; shared tokens are in `CLAUDE.md` under Design System; mascot rules are in `/build-a-bear`.
 
 ---
 
@@ -57,6 +57,19 @@ The slats are joined the way landing bands are: each slat carries a CSS mask wit
 - the enquiry form right below (`InquiryForm`, prop `afterRegister`) swaps its heading from "Interested in enrolling?" to "Book a tour or ask a question" (`inquiryTourTitle` / `inquiryTourSubtitle`), so the two bands do not both pitch enrolment and the Book a Tour buttons land on a heading that says so
 
 The app never reads the code: it is an image, and the link inside it is not stored anywhere. The QR opens the school's own form outside this app, so registrations made through it never reach the Inquiries page; only the enquiry form (`POST /api/inquiries`) does.
+
+---
+
+## Visual rules
+
+Landing-only rules of the Warm Storybook design system (the shared tokens, fonts, cards and buttons are in `CLAUDE.md` under Design System).
+
+- **Warm washes never fill a whole dark landing band**: a section that is butter or peach in light takes `dark:bg-wash-ocean` plus `<SectionBackdrop tint=... darkTint="ocean">`, and its lead-in wave carries `dark:fill-wash-ocean` (Our Story and Numbers do this). The promise strip is `bg-kinder-pink dark:bg-wash-blush` and the wave feeding it matches. Give `SpotlightGlow` a `darkColor` (purple or cyan) whenever its light colour is yellow, since yellow over a night tint turns green or brown.
+- **The hero has no scallop wave**: it melts into the next band through the `afterHeroFade` bottom gradient, so the hero-to-story join is seamless in both modes. Every other section join uses a visible scallop.
+- Landing page section joins use `<Wave variant="scallop" fillClassName="fill-<next section colour>" />` — the wave is painted in the NEXT section's colour. Prefer `fillClassName` (Tailwind `fill-*` utilities follow the tokens) over literal `fill`. The wrapper carries the `lp-wave` class and a rule in `index.css` (`section:has(.lp-wave) + *`) pulls the next block up 1px so fractional device pixels on phones never show a hairline between wave and band. The scallop variant draws 6 bumps below `md` and 18 from `md` up so phones do not get a row of spikes.
+- **Infinite decorative animations must be gated on visibility**: every element that runs an infinite CSS animation (floating doodles, star fields, hero mesh drift, shooting stars) only carries its animation class while `useInViewport(ref)` is true. Each running animation holds its own GPU layer even when scrolled far off screen, and iOS Safari evicts and silently reloads the page once too many pile up. `FloatingDoodle` and `StarField` already do this — wrap new decorative animation in them rather than adding raw `lp-float`/`lp-twinkle` classes. Never animate `background-position` on large elements (full repaint every frame); move a `::before` layer with `transform` instead, as the hero mesh gradient does.
+- **Landing section depth stack**: every landing section is `relative lp-clip` (never `overflow-hidden`: `lp-clip` uses `overflow: clip`, which paints the same but does not create a scroll container, so the doodles' `animation-timeline: view()` parallax can reach the document) and starts with `<SectionBackdrop tint=... pattern=...>` holding its glows, watermark and ghost doodles, then `StarField`, then the mid `FloatingDoodle`s, then the `relative` content wrappers, then the `Wave` (whose wrapper is `position: relative` so it paints above the backdrop). Three depths: ghost (`<FloatingDoodle ghost>` — 2 to 3x size, 0.07 opacity, static, parallax `far`), mid (normal doodles, parallax `near`), near (cards). Everything in the backdrop is static tiled CSS; the only motion is the scroll-driven drift, which is compositor-only, md+, motion-safe and still gated on `useInViewport`. Headings use `<CrayonWord text={t('key')} color=... />` for the accent on the last word, one per section, in a bright that contrasts with the wash (never yellow on butter).
+- **Dark mode keeps the starry galaxy**: mesh gradient + purple/teal/pink glows + `StarField` behind the landing hero and inside sky-tinted bands; faint stars across the portal; inside the admin welcome banner only.
 
 ---
 
