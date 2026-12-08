@@ -180,9 +180,8 @@ export const translations = {
     heroVideoSoundOff: 'Mute video',
     bookTour: 'Book a Tour',
     ourPrograms: 'Our Programs',
-    stripSafe: 'A safe',
-    stripCaring: 'Caring',
-    stripNurturing: 'Nurturing environment',
+    // Little seed's speech bubble above Find Us; [words] get a crayon highlight
+    promiseLine: 'A [safe], [caring], [nurturing] environment',
 
     // Landing page — Stats
     statsStudentsLabel: 'Happy Students',
@@ -651,9 +650,18 @@ export const translations = {
     // Landing page — Location section
     locationTitle: 'Find Us',
     locationSubtitle: 'Visit our kindergarten and see our learning environment',
-    openInMaps: 'Open in Maps',
     footerContactUs: 'Contact Us',
     footerHours: 'Operating Hours',
+    postcardLabel: 'Postcard',
+    postcardFindUsAt: 'Find us at',
+    postcardWhenToVisit: 'When to visit',
+    postcardSayHello: 'Say hello',
+    postcardDirections: 'Get directions',
+    postcardCall: 'Call us',
+    postmarkOpen: 'Open now',
+    postmarkClosed: 'Closed now',
+    postmarkTill: 'Till {time}',
+    postmarkOpens: 'Opens {when}',
     footerFollowUs: 'Follow Us',
     footerTagline: 'Made with care for little learners.',
 
@@ -1316,9 +1324,8 @@ export const translations = {
     heroVideoSoundOff: 'Senyapkan video',
     bookTour: 'Tempah Lawatan',
     ourPrograms: 'Program Kami',
-    stripSafe: 'Selamat',
-    stripCaring: 'Prihatin',
-    stripNurturing: 'Persekitaran yang mengasuh',
+    // Little seed's speech bubble above Find Us; [words] get a crayon highlight
+    promiseLine: 'Persekitaran yang [selamat], [prihatin] dan [mengasuh]',
 
     // Landing page — Stats
     statsStudentsLabel: 'Pelajar Gembira',
@@ -1791,9 +1798,18 @@ export const translations = {
     // Landing page — Location section
     locationTitle: 'Cari Kami',
     locationSubtitle: 'Lawati tadika kami dan lihat persekitaran pembelajaran kami',
-    openInMaps: 'Buka di Peta',
     footerContactUs: 'Hubungi Kami',
     footerHours: 'Waktu Operasi',
+    postcardLabel: 'Poskad',
+    postcardFindUsAt: 'Cari kami di',
+    postcardWhenToVisit: 'Waktu lawatan',
+    postcardSayHello: 'Sapa kami',
+    postcardDirections: 'Dapatkan arah',
+    postcardCall: 'Telefon kami',
+    postmarkOpen: 'Buka sekarang',
+    postmarkClosed: 'Tutup sekarang',
+    postmarkTill: 'Hingga {time}',
+    postmarkOpens: 'Dibuka {when}',
     footerFollowUs: 'Ikuti Kami',
     footerTagline: 'Dibuat dengan penuh kasih sayang untuk si kecil.',
 

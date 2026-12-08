@@ -4,7 +4,6 @@ import { Link } from 'react-router-dom'
 import {
   Star,
   ZoomIn,
-  Heart,
   Sun,
   Moon,
   ArrowUp,
@@ -47,6 +46,8 @@ import { CoinFlipLogo } from '@/components/ui/CoinFlipLogo'
 import type { Announcement } from '@/types'
 import { CareersSection } from './components/CareersSection'
 import { LocationSection } from './components/LocationSection'
+import { PromiseSpeech } from './components/PromiseSpeech'
+import { hasLocationContent } from '@/lib/locationContent'
 import { LandingFooter } from './components/LandingFooter'
 import { NoticeModal } from './components/NoticeModal'
 import { StarField } from './components/StarField'
@@ -111,7 +112,8 @@ export function LandingPage() {
   const t = useT()
   const { darkMode, lang, toggleDark, setLang } = useSettingsStore()
   const malaysiaDay = useMalaysiaDay()
-  const { logoUrl, schoolName } = useSchoolInfo({ public: true })
+  const { logoUrl, schoolName, address, phone, email, operatingHours, googleMapsEmbedUrl } =
+    useSchoolInfo({ public: true })
   // Hero background effects (mesh drift, shooting stars, floating shapes) only
   // run while the hero is near the viewport — see useInViewport.
   const heroRef = useRef<HTMLElement>(null)
@@ -174,11 +176,19 @@ export function LandingPage() {
   // Section chain below the hero: each closing wave is painted in the NEXT
   // visible section's colour, so work out the order once here.
   // Order: hero → story → programmes → testimonials → notices → team → numbers
-  //        → gallery → artists → register → enquiry → careers → promise strip
+  //        → gallery → artists → register → enquiry → careers → find us → footer
   const WHITE_FILL = 'fill-white dark:fill-gray-950'
-  // The promise strip is a bright pink poster band in light; in dark it drops to the
-  // blush nebula tint so it sits inside the galaxy instead of glowing on top of it.
-  const PROMISE_FILL = 'fill-kinder-pink dark:fill-wash-blush'
+  // Find Us hides when the school has filled in no contact details at all; the last
+  // band (careers, else the enquiry form) then runs straight into the footer. That
+  // band also carries Little seed's promise speech, just above its wave.
+  const hasLocation = hasLocationContent({
+    address,
+    phone,
+    email,
+    operatingHours,
+    googleMapsEmbedUrl,
+  })
+  const FIND_US_FILL = hasLocation ? 'fill-wash-sky' : 'fill-gray-900 dark:fill-gray-950'
   const hasTestimonials = testimonials.length > 0
   const afterFeaturesFill = hasTestimonials ? 'fill-wash-sky' : 'fill-wash-lavender'
   const afterAboutFill = content.features.show ? WHITE_FILL : afterFeaturesFill
@@ -188,7 +198,7 @@ export function LandingPage() {
   // register band when the school has a QR code up, else straight into the enquiry.
   const INQUIRY_FILL = 'fill-wash-blush'
   const afterArtFill = content.registration.show ? 'fill-wash-sky' : INQUIRY_FILL
-  const afterInquiryFill = hasCareers ? 'fill-wash-mint' : PROMISE_FILL
+  const afterInquiryFill = hasCareers ? 'fill-wash-mint' : FIND_US_FILL
   // The hero has no scallop wave: its mesh gradient (galaxy in dark) melts into
   // whatever colour the next band is through this bottom fade, so the join is
   // seamless. A short fade that starts around the monkey doodle's feet, in both modes.
@@ -1405,31 +1415,13 @@ export function LandingPage() {
         />
       )}
 
-      <InquiryForm waveFillClassName={afterInquiryFill} afterRegister={content.registration.show} />
+      <InquiryForm
+        waveFillClassName={afterInquiryFill}
+        afterRegister={content.registration.show}
+        footer={hasCareers ? undefined : <PromiseSpeech />}
+      />
 
-      <CareersSection />
-
-      {/* ════════════════════════════════════════════════════════
-          PROMISE STRIP — the poster's "safe · caring · nurturing" band
-      ════════════════════════════════════════════════════════ */}
-      <div className="relative lp-clip bg-kinder-pink dark:bg-wash-blush text-white py-5 px-4 transition-colors duration-200">
-        {/* Grain on the band too, so the texture the wave carries in does not stop on a
-            flat strip at the base of the bumps and restart at the next section */}
-        <SectionBackdrop tint="blush" />
-        <div className="relative max-w-5xl mx-auto flex flex-wrap items-center justify-center gap-x-4 gap-y-2 font-fun font-semibold text-lg sm:text-2xl text-center">
-          <Heart size={20} fill="white" stroke="white" aria-hidden="true" />
-          <span>{t('stripSafe')}</span>
-          <span className="opacity-70" aria-hidden="true">
-            ·
-          </span>
-          <span>{t('stripCaring')}</span>
-          <span className="opacity-70" aria-hidden="true">
-            ·
-          </span>
-          <span>{t('stripNurturing')}</span>
-          <Heart size={20} fill="white" stroke="white" aria-hidden="true" />
-        </div>
-      </div>
+      <CareersSection waveFillClassName={FIND_US_FILL} footer={<PromiseSpeech />} />
 
       <LocationSection />
 

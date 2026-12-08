@@ -1,10 +1,13 @@
-import { MapPin, Phone, Mail, Clock, ExternalLink } from 'lucide-react'
+import { Fragment } from 'react'
+import { Phone, Mail, Navigation } from 'lucide-react'
 import { useSchoolInfo } from '@/hooks/useSchoolInfo'
 import { useT } from '@/hooks/useT'
 import { useFadeIn } from '@/hooks/useFadeIn'
 import { formatOperatingHours } from '@/lib/formatOperatingHours'
+import { hasLocationContent, safeMapEmbedUrl } from '@/lib/locationContent'
 import { Wave } from './Wave'
 import { StickerBadge } from './StickerBadge'
+import { PostcardStamp } from './PostcardStamp'
 import { FloatingDoodle } from '@/components/landing/doodles/FloatingDoodle'
 import { SectionBackdrop } from './SectionBackdrop'
 import { SpotlightGlow, TITLE_GLOW_HEIGHT } from './SpotlightGlow'
@@ -14,23 +17,32 @@ import { DoodleStar } from '@/components/landing/doodles/DoodleStar'
 import { DoodleCloud } from '@/components/landing/doodles/DoodleCloud'
 import { DoodleSparkle } from '@/components/landing/doodles/DoodleSparkle'
 
+const LABEL =
+  'mt-3 mb-1 font-extrabold text-[11px] uppercase tracking-[0.14em] text-gray-500 dark:text-gray-400'
+
+/**
+ * Find Us (#location): one airmail postcard. The live Google map is the picture;
+ * the address side has the stamp and a live postmark (PostcardStamp), the address
+ * handwritten on ruled lines, the hours and contacts, and two buttons. Without a
+ * map the card is the address side only, at half the width.
+ */
 export function LocationSection() {
   const t = useT()
-  const { address, phone, email, operatingHours, googleMapsEmbedUrl } = useSchoolInfo({
+  const { address, phone, email, operatingHours, googleMapsEmbedUrl, schoolName } = useSchoolInfo({
     public: true,
   })
   const { ref, isVisible } = useFadeIn()
 
-  // Only the official "Share > Embed a map" src is allowed into the iframe.
-  const mapEmbedUrl = googleMapsEmbedUrl.startsWith('https://www.google.com/maps/embed')
-    ? googleMapsEmbedUrl
-    : ''
-  const mapsSearchUrl = address
-    ? `https://www.google.com/maps/search/${encodeURIComponent(address)}`
-    : ''
+  if (!hasLocationContent({ address, phone, email, operatingHours, googleMapsEmbedUrl })) {
+    return null
+  }
 
-  const hasContent = address || phone || email || operatingHours || mapEmbedUrl
-  if (!hasContent) return null
+  const mapEmbedUrl = safeMapEmbedUrl(googleMapsEmbedUrl)
+  const query = encodeURIComponent(address)
+  const mapsSearchUrl = `https://www.google.com/maps/search/${query}`
+  const directionsUrl = `https://www.google.com/maps/dir/?api=1&destination=${query}`
+  const hoursRows = operatingHours ? formatOperatingHours(operatingHours) : []
+  const hasContact = !!(phone || email)
 
   return (
     <section
@@ -64,7 +76,7 @@ export function LocationSection() {
 
       <div
         ref={ref}
-        className={`relative max-w-7xl mx-auto px-4 sm:px-6 ${isVisible ? 'lp-fade-up' : 'opacity-0'}`}
+        className={`relative max-w-6xl mx-auto px-4 sm:px-6 ${isVisible ? 'lp-fade-up' : 'opacity-0'}`}
       >
         <div className="text-center mb-12">
           <div className="mb-5">
@@ -80,103 +92,148 @@ export function LocationSection() {
           </p>
         </div>
 
-        <div className="grid md:grid-cols-2 gap-6 md:gap-8">
-          <div className="bg-white dark:bg-gray-900 rounded-3xl border-2 border-gray-200 dark:border-gray-800 overflow-hidden p-6 sm:p-8">
-            <h3 className="font-fun font-bold text-gray-900 dark:text-white text-lg mb-4">
-              {t('footerContactUs')}
-            </h3>
-            <div className="space-y-3">
-              {address && (
-                <a
-                  href={`https://www.google.com/maps/search/${encodeURIComponent(address)}`}
-                  target="_blank"
-                  rel="noopener noreferrer"
-                  className="flex items-start gap-3 text-gray-700 dark:text-gray-300 hover:text-gray-900 dark:hover:text-white transition-colors group"
-                >
-                  <MapPin size={16} className="text-ink-sky mt-1 flex-shrink-0" />
-                  <span className="text-sm leading-relaxed underline decoration-gray-300 dark:decoration-gray-700 group-hover:decoration-current">
-                    {address}
-                  </span>
-                </a>
-              )}
-              {phone && (
-                <div className="flex items-center gap-3 text-gray-700 dark:text-gray-300">
-                  <Phone size={16} className="text-ink-sky flex-shrink-0" />
-                  <a
-                    href={`tel:${phone}`}
-                    className="text-sm hover:text-gray-900 dark:hover:text-white transition-colors"
-                  >
-                    {phone}
-                  </a>
-                </div>
-              )}
-              {email && (
-                <div className="flex items-center gap-3 text-gray-700 dark:text-gray-300">
-                  <Mail size={16} className="text-ink-sky flex-shrink-0" />
-                  <a
-                    href={`mailto:${email}`}
-                    className="text-sm hover:text-gray-900 dark:hover:text-white transition-colors"
-                  >
-                    {email}
-                  </a>
-                </div>
-              )}
-            </div>
-          </div>
-
-          {operatingHours && (
-            <div className="bg-white dark:bg-gray-900 rounded-3xl border-2 border-gray-200 dark:border-gray-800 overflow-hidden p-6 sm:p-8">
-              <h3 className="font-fun font-bold text-gray-900 dark:text-white text-lg mb-4">
-                {t('footerHours')}
-              </h3>
-              <div className="space-y-2">
-                {formatOperatingHours(operatingHours).map(({ label, time, isClosed }) => (
-                  <div key={label} className="flex items-center gap-3 text-sm">
-                    <Clock size={16} className="text-ink-sky flex-shrink-0" />
-                    <span
-                      className={
-                        isClosed
-                          ? 'text-gray-400 dark:text-gray-500'
-                          : 'text-gray-700 dark:text-gray-300'
-                      }
-                    >
-                      <span className="font-semibold text-gray-900 dark:text-white w-20 inline-block">
-                        {label}
-                      </span>
-                      {time}
-                    </span>
+        {/* The postcard: tilted a touch from md, taped to the band at the top */}
+        <div className={`relative md:-rotate-[0.8deg] ${mapEmbedUrl ? '' : 'max-w-xl mx-auto'}`}>
+          <span
+            className="absolute z-10 -top-4 left-1/2 w-32 h-8 -translate-x-1/2 rotate-3 bg-kinder-yellow/55 dark:bg-kinder-purple/45"
+            aria-hidden="true"
+          />
+          <div className="lp-airmail rounded-[1.75rem] p-2 md:p-2.5 shadow-[0_24px_50px_-30px_rgba(52,42,34,0.45)]">
+            <div
+              className={`grid gap-5 md:gap-8 rounded-[1.25rem] bg-white dark:bg-gray-900 p-4 sm:p-6 ${
+                mapEmbedUrl ? 'md:grid-cols-[1.08fr_2px_1fr]' : ''
+              }`}
+            >
+              {mapEmbedUrl && (
+                <>
+                  <div className="relative order-2 md:order-none aspect-[4/3] md:aspect-auto md:min-h-[440px] rounded-2xl overflow-hidden border-2 border-gray-200 dark:border-gray-800 bg-gray-100 dark:bg-gray-800">
+                    <iframe
+                      src={mapEmbedUrl}
+                      title={t('locationTitle')}
+                      className="lp-map-dark absolute inset-0 w-full h-full"
+                      style={{ border: 0 }}
+                      loading="lazy"
+                      allowFullScreen
+                      referrerPolicy="no-referrer-when-downgrade"
+                    />
                   </div>
-                ))}
+                  <div
+                    className="hidden md:block rounded-full bg-gray-200 dark:bg-gray-800"
+                    aria-hidden="true"
+                  />
+                </>
+              )}
+
+              {/* Address side */}
+              <div className="flex flex-col min-w-0 md:py-1">
+                <div className="flex items-start justify-between gap-3">
+                  <p className="pt-2 font-fun font-semibold text-[10px] md:text-xs uppercase tracking-[0.28em] text-gray-500 dark:text-gray-400">
+                    {t('postcardLabel')}
+                  </p>
+                  <PostcardStamp hours={operatingHours} schoolName={schoolName} />
+                </div>
+
+                {address && (
+                  <>
+                    <p className={LABEL}>{t('postcardFindUsAt')}</p>
+                    <a
+                      href={mapsSearchUrl}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      className="lp-ruled block font-fun font-medium text-[1.2rem] md:text-[1.375rem] text-ink-sky hover:text-gray-900 dark:hover:text-white transition-colors"
+                    >
+                      {address}
+                    </a>
+                  </>
+                )}
+
+                {(hoursRows.length > 0 || hasContact) && (
+                  <div
+                    className={`grid gap-x-5 gap-y-1 sm:grid-cols-2 ${
+                      address
+                        ? 'mt-5 pt-2 border-t-2 border-dashed border-gray-200 dark:border-gray-800'
+                        : ''
+                    }`}
+                  >
+                    {hoursRows.length > 0 && (
+                      <div>
+                        <p className={LABEL}>{t('postcardWhenToVisit')}</p>
+                        <dl className="grid grid-cols-[auto_1fr] gap-x-3.5 gap-y-1 text-sm">
+                          {hoursRows.map(({ label, time, isClosed }) => (
+                            <Fragment key={label}>
+                              <dt className="font-extrabold text-gray-900 dark:text-white whitespace-nowrap">
+                                {label}
+                              </dt>
+                              <dd
+                                className={
+                                  isClosed
+                                    ? 'text-gray-400 dark:text-gray-500'
+                                    : 'text-gray-700 dark:text-gray-300'
+                                }
+                              >
+                                {time}
+                              </dd>
+                            </Fragment>
+                          ))}
+                        </dl>
+                      </div>
+                    )}
+                    {hasContact && (
+                      <div>
+                        <p className={LABEL}>{t('postcardSayHello')}</p>
+                        <div className="grid gap-2 text-sm">
+                          {phone && (
+                            <a
+                              href={`tel:${phone}`}
+                              className="flex items-center gap-2.5 text-gray-700 dark:text-gray-300 hover:text-gray-900 dark:hover:text-white transition-colors"
+                            >
+                              <Phone size={16} className="text-ink-sky flex-shrink-0" />
+                              {phone}
+                            </a>
+                          )}
+                          {email && (
+                            <a
+                              href={`mailto:${email}`}
+                              className="flex items-center gap-2.5 min-w-0 text-gray-700 dark:text-gray-300 hover:text-gray-900 dark:hover:text-white transition-colors"
+                            >
+                              <Mail size={16} className="text-ink-sky flex-shrink-0" />
+                              <span className="truncate">{email}</span>
+                            </a>
+                          )}
+                        </div>
+                      </div>
+                    )}
+                  </div>
+                )}
+
+                {(address || phone) && (
+                  <div className="flex flex-wrap gap-2.5 mt-auto pt-6">
+                    {address && (
+                      <a
+                        href={directionsUrl}
+                        target="_blank"
+                        rel="noopener noreferrer"
+                        className="flex-auto sm:flex-none whitespace-nowrap inline-flex items-center justify-center gap-2 bg-kinder-orange text-white px-5 py-2.5 rounded-full font-extrabold text-sm shadow-lg shadow-kinder-orange/30 hover:bg-orange-500 transition-colors"
+                      >
+                        <Navigation size={16} strokeWidth={2.5} />
+                        {t('postcardDirections')}
+                      </a>
+                    )}
+                    {phone && (
+                      <a
+                        href={`tel:${phone}`}
+                        className="flex-auto sm:flex-none whitespace-nowrap inline-flex items-center justify-center gap-2 bg-white dark:bg-gray-900 text-gray-900 dark:text-white border-2 border-gray-200 dark:border-gray-800 px-5 py-2.5 rounded-full font-extrabold text-sm hover:border-gray-300 dark:hover:border-gray-700 transition-colors"
+                      >
+                        <Phone size={16} strokeWidth={2.5} />
+                        {t('postcardCall')}
+                      </a>
+                    )}
+                  </div>
+                )}
               </div>
             </div>
-          )}
-        </div>
-
-        {/* Map — Google Maps embed in a rounded frame, with a shortcut to open the full app */}
-        {mapEmbedUrl && (
-          <div className="relative mt-6 md:mt-8 rounded-3xl border-2 border-gray-200 dark:border-gray-800 overflow-hidden bg-gray-100 dark:bg-gray-800">
-            <iframe
-              src={mapEmbedUrl}
-              title={t('locationTitle')}
-              className="block w-full h-72 sm:h-80 md:h-96"
-              style={{ border: 0 }}
-              loading="lazy"
-              allowFullScreen
-              referrerPolicy="no-referrer-when-downgrade"
-            />
-            {mapsSearchUrl && (
-              <a
-                href={mapsSearchUrl}
-                target="_blank"
-                rel="noopener noreferrer"
-                className="absolute top-4 right-4 inline-flex items-center gap-2 bg-kinder-orange text-white px-4 py-2 rounded-full font-extrabold text-sm shadow-lg shadow-kinder-orange/30 hover:bg-orange-500 transition-colors"
-              >
-                <ExternalLink size={16} strokeWidth={2.5} />
-                {t('openInMaps')}
-              </a>
-            )}
           </div>
-        )}
+        </div>
       </div>
 
       <div className="mt-16">

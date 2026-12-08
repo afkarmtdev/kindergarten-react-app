@@ -1,4 +1,4 @@
-import { useState } from 'react'
+import { useState, type ReactNode } from 'react'
 import { useMutation } from '@tanstack/react-query'
 import { CheckCircle } from 'lucide-react'
 import { useT } from '@/hooks/useT'
@@ -61,11 +61,14 @@ interface InquiryFormProps {
    * questions path, which is what the Book a Tour buttons landing here promise.
    */
   afterRegister?: boolean
+  /** Rendered after the form, right before the closing wave (the promise speech). */
+  footer?: ReactNode
 }
 
 export function InquiryForm({
   waveFillClassName = 'fill-white dark:fill-gray-950',
   afterRegister = false,
+  footer,
 }: InquiryFormProps) {
   const t = useT()
   const { ref, isVisible } = useFadeIn()
@@ -304,7 +307,8 @@ export function InquiryForm({
           </form>
         )}
       </div>
-      <div className="mt-16">
+      {footer}
+      <div className={footer ? '' : 'mt-16'}>
         <Wave variant="scallop" fillClassName={waveFillClassName} />
       </div>
     </section>

@@ -956,6 +956,147 @@ html.dark .lp-glow {
   overflow-x: clip;
 }
 
+/* Find Us postcard (LocationSection). Airmail edge: orange and blue stripes whose
+   gaps are the card colour, so the gaps follow the card into dark mode. */
+.lp-airmail {
+  --lp-air-gap: rgb(var(--color-white));
+  background: repeating-linear-gradient(
+    -45deg,
+    #ff6b35 0 16px,
+    var(--lp-air-gap) 16px 26px,
+    #4d96ff 26px 42px,
+    var(--lp-air-gap) 42px 52px
+  );
+}
+html.dark .lp-airmail {
+  --lp-air-gap: rgb(var(--color-gray-900));
+}
+/* The address is handwritten on ruled postcard lines: one rule under each line
+   of text, however many lines the address wraps to. */
+.lp-ruled {
+  --lp-rule: 2.25rem;
+  --lp-rule-ink: rgb(var(--color-gray-200));
+  line-height: var(--lp-rule);
+  min-height: calc(var(--lp-rule) * 3);
+  background-image: linear-gradient(
+    to bottom,
+    transparent calc(var(--lp-rule) - 2px),
+    var(--lp-rule-ink) calc(var(--lp-rule) - 2px)
+  );
+  background-size: 100% var(--lp-rule);
+}
+html.dark .lp-ruled {
+  --lp-rule-ink: rgb(var(--color-gray-800));
+}
+@media (min-width: 768px) {
+  .lp-ruled {
+    --lp-rule: 2.625rem;
+  }
+}
+/* Google's embed has no dark style: invert it and turn the hues back round, so
+   the map sits in the night band instead of glowing white. */
+html.dark .lp-map-dark {
+  filter: invert(0.9) hue-rotate(180deg) brightness(0.95) contrast(0.92);
+}
+
+/* Promise speech (PromiseSpeech.tsx). The first time the band scrolls into view
+   Little seed pops up from behind the scallop and tilts its head, then the bubble
+   opens from its tail and the three crayon highlights swipe in one by one. It
+   runs once per page load and nothing loops, so it needs no viewport gating.
+   Reduced motion gets the final frame straight away. */
+.lp-hl {
+  position: relative;
+  isolation: isolate;
+}
+.lp-hl::before {
+  content: '';
+  position: absolute;
+  left: -0.1em;
+  right: -0.1em;
+  bottom: 0.06em;
+  height: 0.42em;
+  border-radius: 0.2em;
+  background: var(--lp-hl);
+  z-index: -1;
+  transform-origin: left center;
+}
+@media (prefers-reduced-motion: no-preference) {
+  .lp-peek {
+    transform: translateY(110%);
+  }
+  .lp-peek-in {
+    animation: lp-peek-pop 0.9s cubic-bezier(0.2, 0.9, 0.3, 1) both;
+  }
+  .lp-peek-in .lp-peek-nod {
+    animation: lp-peek-nod 0.8s ease-in-out 0.95s both;
+  }
+  .lp-bubble {
+    opacity: 0;
+    transform: scale(0.3);
+  }
+  .lp-bubble-in {
+    animation: lp-bubble-pop 0.55s cubic-bezier(0.2, 0.9, 0.3, 1.25) 0.7s both;
+  }
+  .lp-bubble .lp-hl::before {
+    transform: scaleX(0);
+  }
+  .lp-bubble-in .lp-hl::before {
+    animation: lp-hl-swipe 0.4s cubic-bezier(0.22, 1, 0.36, 1) both;
+    animation-delay: calc(1.25s + var(--lp-hl-i, 0) * 0.22s);
+  }
+}
+@keyframes lp-peek-pop {
+  0% {
+    transform: translateY(110%) scale(1);
+  }
+  55% {
+    transform: translateY(-12%) scale(0.94, 1.08);
+  }
+  72% {
+    transform: translateY(3%) scale(1.07, 0.94);
+  }
+  86% {
+    transform: translateY(-1.5%) scale(0.99, 1.01);
+  }
+  100% {
+    transform: translateY(0) scale(1);
+  }
+}
+@keyframes lp-peek-nod {
+  0%,
+  100% {
+    transform: rotate(0);
+  }
+  30% {
+    transform: rotate(-9deg);
+  }
+  65% {
+    transform: rotate(6deg);
+  }
+}
+@keyframes lp-bubble-pop {
+  0% {
+    opacity: 0;
+    transform: scale(0.3) rotate(-4deg);
+  }
+  60% {
+    opacity: 1;
+    transform: scale(1.06) rotate(1deg);
+  }
+  100% {
+    opacity: 1;
+    transform: scale(1) rotate(0);
+  }
+}
+@keyframes lp-hl-swipe {
+  from {
+    transform: scaleX(0);
+  }
+  to {
+    transform: scaleX(1);
+  }
+}
+
 /* Reload curtain — sky-wash sheet that covers the landing page while the update
    banner swaps service workers. `drop` plays in the old build right after the
    Reload tap, `lift` in the new build once it has painted (ReloadCurtainHandoff).

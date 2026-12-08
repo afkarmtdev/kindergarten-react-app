@@ -1,4 +1,4 @@
-import { useState } from 'react'
+import { useState, type ReactNode } from 'react'
 import { useQuery } from '@tanstack/react-query'
 import { MapPin, Banknote, X, ChevronRight } from 'lucide-react'
 import { useT } from '@/hooks/useT'
@@ -44,7 +44,14 @@ const TYPE_KEY: Record<JobType, 'fullTime' | 'partTime' | 'internship' | 'contra
   contract: 'contract',
 }
 
-export function CareersSection() {
+interface CareersSectionProps {
+  /** Colour of the next section; the closing wave is painted in it. */
+  waveFillClassName: string
+  /** Rendered after the openings, right before the closing wave (the promise speech). */
+  footer?: ReactNode
+}
+
+export function CareersSection({ waveFillClassName, footer }: CareersSectionProps) {
   const t = useT()
   const { ref, isVisible } = useFadeIn()
   const [selectedPosting, setSelectedPosting] = useState<JobPosting | null>(null)
@@ -200,8 +207,9 @@ export function CareersSection() {
         </div>
       </div>
 
-      <div className="mt-16">
-        <Wave variant="scallop" fillClassName="fill-kinder-pink dark:fill-wash-blush" />
+      {footer}
+      <div className={footer ? '' : 'mt-16'}>
+        <Wave variant="scallop" fillClassName={waveFillClassName} />
       </div>
 
       {/* Job detail modal */}

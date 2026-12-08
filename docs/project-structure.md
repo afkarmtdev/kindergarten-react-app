@@ -53,14 +53,16 @@ kindergarten-app/
 │       ├── App.tsx            # Router, QueryClient config (staleTime 30s, gcTime 5min, no refetchOnWindowFocus)
 │       ├── pages/
 │       │   ├── landing/
-│       │   │   ├── LandingPage.tsx  # Public marketing page — order: hero, our story, programmes, testimonials, notices, team, numbers, gallery+lightbox, art wall, register (#register, only when the school has a registration QR up), enquiry form (#contact), careers (mint band), promise strip, location, footer
+│       │   │   ├── LandingPage.tsx  # Public marketing page — order: hero, our story, programmes, testimonials, notices, team, numbers, gallery+lightbox, art wall, register (#register, only when the school has a registration QR up), enquiry form (#contact), careers (mint band), location (Find Us postcard; Little seed's promise speech rides at the foot of the band above it), footer
 │       │   │   ├── constants.ts     # FEATURES, GALLERY_PLACEHOLDERS, NOTICE_CATEGORY_COLORS/GRADIENTS, KEYFRAMES
 │       │   │   └── components/
 │       │   │       ├── Wave.tsx            # SVG scallop divider painted in the NEXT section colour; WaveGrain lays paper grain over the bumps so texture runs through the join
 │       │   │       ├── StatCounter.tsx     # One phrase of the numbers sentence: giant count-up numeral (starts on first view), crayon swipe under it, two-line label on its baseline; no card
 │       │   │       ├── FeatureCard.tsx     # Programme card: wash tile, white icon tile, corner doodle per feature key, tap to open the detail line; laid out by LandingPage in centred rows
 │       │   │       ├── WhatsAppButton.tsx  # Fixed bottom-left WhatsApp link (when configured)
-│       │   │       ├── LocationSection.tsx # Google Maps embed + contact + operating hours
+│       │   │       ├── LocationSection.tsx # Find Us (#location): airmail postcard, Google map as the picture, address side with hours, contacts, directions + call
+│       │   │       ├── PostcardStamp.tsx   # Postcard stamp (Little seed) + live postmark: date and open now / opens next, in school time
+│       │   │       ├── PromiseSpeech.tsx   # Little seed peeks over the scallop and says the promise; pops up once on first view
 │       │   │       ├── LandingFooter.tsx   # Contact grid + hours + social links + copyright
 │       │   │       ├── InquiryForm.tsx     # Public enrollment enquiry form (rate-limited); with `afterRegister` it reads as the book-a-tour and questions path
 │       │   │       ├── RegisterSection.tsx # "Scan to register" band (#register): the school's enrolment QR on a taped card; target of every Register Now button
@@ -239,6 +241,8 @@ kindergarten-app/
 │       │   ├── translations.ts    # Full EN/MS translation map (~160 keys)
 │       │   ├── utils.ts           # isBirthdayToday(dob) — timezone-safe month+day comparison
 │       │   ├── landingContent.ts  # DEFAULT_LANDING_CONTENT, mergeLandingContent(), pickText(), resolveStats(), FEATURE_META — tested
+│       │   ├── openStatus.ts      # getOpenStatus() on the school clock (Asia/Kuala_Lumpur), hasAnyHours(), shortWeekday() — tested
+│       │   ├── locationContent.ts # safeMapEmbedUrl(), hasLocationContent() for Find Us and the wave chain — tested
 │       │   ├── uploadSchoolMedia.ts # SCHOOL_MEDIA_BUCKET; uploads principal/about/team photos and the registration QR to it under a folder prefix; uploadHeroVideo() puts the hero clip under hero/
 │       │   ├── heroVideo.ts       # checkHeroVideo() (MP4/WebM, HERO_VIDEO_MAX_MB = 20) + heroVideoExtension() — tested
 │       │   ├── cropImage.ts       # CROP_SHAPES (aspect per display shape), cropImageFile() canvas crop → JPEG — tested

@@ -21,7 +21,8 @@ const DAY_SHORT: Record<DayKey, string> = {
   sunday: 'Sun',
 }
 
-function formatTime(t: string): string {
+/** "18:00" → "6:00 PM". */
+export function formatTime(t: string): string {
   const [h, m] = t.split(':').map(Number)
   const ampm = h >= 12 ? 'PM' : 'AM'
   const hour = h % 12 || 12
