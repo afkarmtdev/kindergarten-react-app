@@ -78,6 +78,7 @@ const SPECIAL_RULES: Rule[] = [
   rule('POST', '/fees/generate', can('fees', 'create')),
   rule('PUT', `/fees/${ID}/payment`, can('fees', 'edit')),
   rule('POST', '/fees/bulk-delete', can('fees', 'delete')),
+  rule('POST', '/fee-plans/bulk-delete', can('fees', 'delete')),
   // Record payment previews the next receipt number
   rule('GET', `/document-numbering/${ID}`, canAny(['settings', 'view'], ['fees', 'edit'])),
 

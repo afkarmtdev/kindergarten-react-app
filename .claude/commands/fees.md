@@ -1,8 +1,8 @@
-TRIGGER when: user mentions the Fees page, FeesPage, FeeFormPage, fee records, recording a payment, receipts from the fee list, generate fees, fee status, discount, waived, payment proof, routes/fees.ts (fee records), feesApi, feesStore, the fee_records table, or `/admin/fees`.
+TRIGGER when: user mentions the Fees page, Fee plans, FeePlansPage, FeePlanFormPage, feePlansApi, the fee_plans table, `/admin/fee-plans`, FeesPage, FeeFormPage, fee records, recording a payment, receipts from the fee list, generate fees, fee status, discount, waived, payment proof, routes/fees.ts (fee records), feesApi, feesStore, the fee_records table, or `/admin/fees`.
 
-# fees — Fee records list and entry page
+# fees — Fee records, fee plans and their entry pages
 
-One `fee_records` row is one charge to one student. Read before touching the Fees list, the fee entry page or the record endpoints in `routes/fees.ts`. Printable documents (invoice, receipt, statement, class sheet, monthly and annual reports): `/finance-docs`. Fee plans: the Fee plans section of `routes/fees.ts`.
+One `fee_records` row is one charge to one student. Read before touching the Fees list, the fee entry page or the record endpoints in `routes/fees.ts`. Printable documents (invoice, receipt, statement, class sheet, monthly and annual reports): `/finance-docs`. Fee plans are covered at the end of Data flow.
 
 ---
 
@@ -39,6 +39,10 @@ One `fee_records` row is one charge to one student. Read before touching the Fee
 
 ---
 
+**Fee plans** (`/admin/fee-plans`, permission module `fees`). A `fee_plans` row is a ready-made fee: name, type, amount, description. `GET /fee-plans?search&type&sort&order` (sortable: `name`, `type`, `amount`, `created_at`; newest first by default), `GET /fee-plans/:id` for the edit page, `POST /fee-plans/bulk-delete`. Files: `pages/fee-plans/` (`FeePlansPage`, `useFeePlanColumns`, `FeePlanRowActions`, `FeePlanMobileRow`), `pages/fee-plan-form/FeePlanFormPage.tsx`, `store/feePlansStore.ts`. "Use plan" on a row opens `GenerateFeesModal` with the plan filled in. Deleting a plan does not touch fee records raised from it: generate copies the type, amount and name.
+
+---
+
 ## Gotchas
 
 - **Generate fees is still a dialog.** It is a three-step bulk action, not an add/edit form.
@@ -59,4 +63,5 @@ One `fee_records` row is one charge to one student. Read before touching the Fee
 
 ## Change log
 
+- 2026-12-13: Fee plans converted from a card grid to the data table and an entry page: sort, type filter, CSV export, bulk delete, `GET /fee-plans/:id`. Popup form removed.
 - 2026-12-13: Converted to the data table and entry page: sort, status tabs, CSV export from the table, bulk delete of unpaid records, month totals, row menu on desktop and phones. Popup form removed; header buttons folded into a Reports menu.

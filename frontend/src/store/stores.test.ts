@@ -380,7 +380,17 @@ describe('galleryStore', () => {
 })
 
 describe('feePlansStore', () => {
-  beforeEach(() => useFeePlansStore.setState({ page: 1, search: '' }))
+  beforeEach(() => useFeePlansStore.getState().reset())
+
+  test('newest first by default; type filter and sort reset page to 1', () => {
+    expect(useFeePlansStore.getState()).toMatchObject({ sort: 'created_at', order: 'desc' })
+    useFeePlansStore.getState().setPage(3)
+    useFeePlansStore.getState().setTypeFilter('uniform')
+    expect(useFeePlansStore.getState()).toMatchObject({ typeFilter: 'uniform', page: 1 })
+    useFeePlansStore.getState().setPage(3)
+    useFeePlansStore.getState().setSort('amount', 'asc')
+    expect(useFeePlansStore.getState()).toMatchObject({ sort: 'amount', order: 'asc', page: 1 })
+  })
 
   test('setSearch resets page to 1', () => {
     useFeePlansStore.getState().setPage(2)

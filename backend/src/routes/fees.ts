@@ -15,6 +15,7 @@ import { logger } from '../lib/logger'
 import { activeParent, type ParentLink } from '../lib/parentLinks'
 import { batchLabel, batchOn, loadEnrolmentSpans } from '../lib/enrolments'
 import { sortFields, listOrderings, bulkIdsSchema } from '../lib/listQuery'
+import { isValidUUID } from '../lib/validation'
 
 // Flatten nested classrooms + parent_students joins on a student sub-object
 function flattenStudentClass(
@@ -128,10 +129,12 @@ feePlans.get(
       page: z.coerce.number().int().min(1).default(1),
       limit: z.coerce.number().int().min(1).max(100).default(9),
       search: z.string().optional(),
+      type: feeTypeEnum.or(z.literal('')).optional(),
+      ...sortFields(['name', 'type', 'amount', 'created_at']),
     })
   ),
   async (c) => {
-    const { page, limit, search } = c.req.valid('query')
+    const { page, limit, search, type, sort, order } = c.req.valid('query')
     const from = (page - 1) * limit
     const to = from + limit - 1
 
@@ -139,10 +142,16 @@ feePlans.get(
       .from('fee_plans')
       .select('*', { count: 'exact' })
       .is('deleted_at', null)
-      .order('created_at', { ascending: false })
       .range(from, to)
 
+    for (const [column, options] of listOrderings(sort, order, [
+      ['created_at', { ascending: false }],
+    ])) {
+      query = query.order(column, options)
+    }
+
     if (search) query = query.ilike('name', `%${search}%`)
+    if (type) query = query.eq('type', type)
 
     const { data, error, count } = await query
     if (error) {
@@ -155,6 +164,37 @@ feePlans.get(
     })
   }
 )
+
+// POST /api/fee-plans/bulk-delete — soft delete up to 100 plans
+feePlans.post('/bulk-delete', zValidator('json', bulkIdsSchema), async (c) => {
+  const { ids } = sanitiseStrings(c.req.valid('json'))
+  const { data, error } = await supabase
+    .from('fee_plans')
+    .update(auditDelete(c))
+    .in('id', ids)
+    .is('deleted_at', null)
+    .select('id')
+
+  if (error) {
+    logger.error({ error: error.message }, 'Failed to bulk delete fee plans')
+    return c.json({ error: 'Failed to delete fee plans' }, 500)
+  }
+  return c.json({ updated: data?.length ?? 0 })
+})
+
+// GET /api/fee-plans/:id — one plan, for the edit page
+feePlans.get('/:id', async (c) => {
+  const { id } = c.req.param()
+  if (!isValidUUID(id)) return c.json({ error: 'Invalid ID' }, 400)
+  const { data, error } = await supabase
+    .from('fee_plans')
+    .select('*')
+    .eq('id', id)
+    .is('deleted_at', null)
+    .single()
+  if (error || !data) return c.json({ error: 'Fee plan not found' }, 404)
+  return c.json(data)
+})
 
 feePlans.post('/', zValidator('json', planSchema), async (c) => {
   const body = sanitiseStrings(c.req.valid('json'))

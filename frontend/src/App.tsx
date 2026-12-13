@@ -74,7 +74,10 @@ const FeeFormPage = lazy(() =>
   import('@/pages/fee-form/FeeFormPage').then((m) => ({ default: m.FeeFormPage }))
 )
 const FeePlansPage = lazy(() =>
-  import('@/pages/FeePlansPage').then((m) => ({ default: m.FeePlansPage }))
+  import('@/pages/fee-plans/FeePlansPage').then((m) => ({ default: m.FeePlansPage }))
+)
+const FeePlanFormPage = lazy(() =>
+  import('@/pages/fee-plan-form/FeePlanFormPage').then((m) => ({ default: m.FeePlanFormPage }))
 )
 const FeeStatementPage = lazy(() =>
   import('@/pages/FeeStatementPage').then((m) => ({ default: m.FeeStatementPage }))
@@ -344,6 +347,14 @@ export default function App() {
                   element={adminPage(<AnnualReportPage />, { module: 'fees' })}
                 />
                 <Route path="fee-plans" element={adminPage(<FeePlansPage />, { module: 'fees' })} />
+                <Route
+                  path="fee-plans/new"
+                  element={adminPage(<FeePlanFormPage />, { module: 'fees', action: 'create' })}
+                />
+                <Route
+                  path="fee-plans/:id/edit"
+                  element={adminPage(<FeePlanFormPage />, { module: 'fees', action: 'edit' })}
+                />
                 <Route
                   path="testimonials"
                   element={adminPage(<TestimonialsPage />, { module: 'testimonials' })}

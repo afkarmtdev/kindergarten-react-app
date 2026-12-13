@@ -1383,6 +1383,17 @@ export const translations = {
     feeDiscountTooBig: 'The discount cannot be more than the amount',
     feeToPay: 'To pay',
     feeWillBeWaived: 'Fully discounted: the record will be marked waived',
+
+    // Fee plans table and entry page
+    feePlansTotal: '{n} fee plans',
+    newFeePlan: 'New fee plan',
+    createFeePlan: 'Create fee plan',
+    deleteFeePlan: 'Delete fee plan',
+    feePlanNotFound: 'Fee plan not found',
+    backToFeePlans: 'Back to fee plans',
+    feePlanSection: 'Plan details',
+    feePlanHelp:
+      'A plan is a ready-made fee. Use it to raise the same fee for a class or the whole school in one go.',
   },
 
   ms: {
@@ -2780,6 +2791,17 @@ export const translations = {
     feeDiscountTooBig: 'Diskaun tidak boleh melebihi amaun',
     feeToPay: 'Perlu dibayar',
     feeWillBeWaived: 'Diskaun penuh: rekod akan ditanda dikecualikan',
+
+    // Fee plans table and entry page
+    feePlansTotal: '{n} pelan fi',
+    newFeePlan: 'Pelan fi baharu',
+    createFeePlan: 'Cipta pelan fi',
+    deleteFeePlan: 'Padam pelan fi',
+    feePlanNotFound: 'Pelan fi tidak dijumpai',
+    backToFeePlans: 'Kembali ke pelan fi',
+    feePlanSection: 'Butiran pelan',
+    feePlanHelp:
+      'Pelan ialah fi sedia ada. Gunakannya untuk mengenakan fi yang sama kepada satu kelas atau seluruh sekolah sekali gus.',
   },
 } as const
 

@@ -1279,3 +1279,76 @@ describe('Fee Records — POST /bulk-delete', () => {
     expect((await res.json()).error).toBe('Failed to delete fee records')
   })
 })
+
+describe('Fee Plans — sort, type filter, one plan and bulk delete', () => {
+  const A = '00000000-0000-0000-0000-00000000000a'
+  const bulk = (body: unknown) =>
+    feePlans.request('/bulk-delete', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(body),
+    })
+
+  test('orders newest first unless a column is asked for', async () => {
+    setMockResponse('fee_plans', { data: [], error: null, count: 0 })
+    const orders: unknown[][] = []
+    const originalFrom = mockSupabase.from
+    mockSupabase.from = (table: string) => {
+      const chain = originalFrom(table)
+      chain.order = (...args: unknown[]) => {
+        orders.push(args)
+        return chain
+      }
+      return chain
+    }
+    try {
+      expect((await feePlans.request('/')).status).toBe(200)
+      expect((await feePlans.request('/?sort=amount&order=asc&type=tuition')).status).toBe(200)
+    } finally {
+      mockSupabase.from = originalFrom
+    }
+    expect(orders).toEqual([
+      ['created_at', { ascending: false }],
+      ['id', { ascending: true }],
+      ['amount', { ascending: true }],
+      ['id', { ascending: true }],
+    ])
+  })
+
+  test('rejects a column that is not whitelisted, a bad order and a bad type', async () => {
+    expect((await feePlans.request('/?sort=deleted_by')).status).toBe(400)
+    expect((await feePlans.request('/?sort=name&order=sideways')).status).toBe(400)
+    expect((await feePlans.request('/?type=donation')).status).toBe(400)
+  })
+
+  test('GET /:id returns the plan, 404 when missing, 400 for a bad id', async () => {
+    setMockResponse('fee_plans', { data: { id: A, name: 'Monthly Tuition' }, error: null })
+    const res = await feePlans.request(`/${A}`)
+    expect(res.status).toBe(200)
+    expect((await res.json()).name).toBe('Monthly Tuition')
+
+    setMockResponse('fee_plans', { data: null, error: { message: 'no rows' } })
+    expect((await feePlans.request(`/${A}`)).status).toBe(404)
+    expect((await feePlans.request('/not-a-uuid')).status).toBe(400)
+  })
+
+  test('bulk delete returns how many were removed', async () => {
+    setMockResponse('fee_plans', { data: [{ id: A }], error: null })
+    const res = await bulk({ ids: [A] })
+    expect(res.status).toBe(200)
+    expect((await res.json()).updated).toBe(1)
+  })
+
+  test('bulk delete rejects an empty list, more than 100 ids and ids that are not UUIDs', async () => {
+    expect((await bulk({ ids: [] })).status).toBe(400)
+    expect((await bulk({ ids: ['x'] })).status).toBe(400)
+    expect((await bulk({ ids: Array(101).fill(A) })).status).toBe(400)
+  })
+
+  test('bulk delete answers a generic 500 when the update fails', async () => {
+    setMockResponse('fee_plans', { data: null, error: { message: 'secret detail' } })
+    const res = await bulk({ ids: [A] })
+    expect(res.status).toBe(500)
+    expect((await res.json()).error).toBe('Failed to delete fee plans')
+  })
+})

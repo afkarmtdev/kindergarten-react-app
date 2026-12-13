@@ -81,6 +81,7 @@ When a module needs something these do not cover, add a prop to `DataTable`; nev
 
 ## Change log
 
+- 2026-12-13: Fee plans converted (a card grid before): the smallest example of list plus entry page, with a row action that opens a dialog (Use plan).
 - 2026-12-13: Fees converted. New: `RowMenu` and the `mobileActions` prop (row actions on phones), totals in `footer`, a month input in `filters`, rows that cannot be ticked because money is against them. `StudentSearchPicker` moved to `components/ui/entry` for any form that picks a student. `PageHeader` actions wrap on phones (give the primary button `basis-full md:basis-auto`).
 - 2026-12-13: Parents converted: tabs on a derived state (portal access), children names from a nested select, entry page with a staged list of links.
 - 2026-12-13: Classes converted (second reference: year filter, rows that cannot be selected, a module action in the row). DataTable gained the customisation props above. User's call: every admin module moves to the data table.

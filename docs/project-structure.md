@@ -147,7 +147,7 @@ kindergarten-app/
 │       │   ├── LoginPage.tsx          # Admin login form (dark mode aware)
 │       │   ├── ClassesPage.tsx        # Grid, 9/page, capacity bar, add/edit modal wired
 │       │   ├── GalleryPage.tsx        # Grid, 9/page, photo thumbnail, visible badge, add/edit modal wired
-│       │   ├── FeePlansPage.tsx       # Fee plan cards, 9/page, add/edit/delete, "Use Plan" action
+│       │   ├── fee-plans/FeePlansPage.tsx  # Fee plans DataTable (sort, type filter, export, bulk delete, "Use plan"); entry page in fee-plan-form/
 │       │   ├── FeeStatementPage.tsx   # /admin/fees/statement/:studentId — annual printable statement + ledger toggle
 │       │   ├── AnnualReportPage.tsx   # /admin/fees/annual-report — school-wide annual financial summary
 │       │   ├── InquiriesPage.tsx      # Table, 20/page, search — admin view of enrollment enquiries

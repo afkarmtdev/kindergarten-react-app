@@ -194,10 +194,23 @@ export const galleryApi = {
 }
 
 export const feePlansApi = {
-  getAll: (filters: { page?: number; limit?: number; search?: string } = {}) =>
+  getAll: (
+    filters: {
+      page?: number
+      limit?: number
+      search?: string
+      type?: string
+      sort?: string
+      order?: 'asc' | 'desc'
+    } = {}
+  ) =>
     api
       .get('/fee-plans', { params: filters })
       .then((r) => r.data as PaginatedResponse<import('@/types').FeePlan>),
+  getById: (id: string) =>
+    api.get(`/fee-plans/${id}`).then((r) => r.data as import('@/types').FeePlan),
+  bulkDelete: (ids: string[]) =>
+    api.post<{ updated: number }>('/fee-plans/bulk-delete', { ids }).then((r) => r.data),
   create: (data: unknown) => api.post('/fee-plans', data).then((r) => r.data),
   update: (id: string, data: unknown) => api.put(`/fee-plans/${id}`, data).then((r) => r.data),
   delete: (id: string) => api.delete(`/fee-plans/${id}`).then((r) => r.data),
