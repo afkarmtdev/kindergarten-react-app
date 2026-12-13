@@ -1,310 +1,386 @@
-import { useState } from 'react'
-import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query'
-import { format } from 'date-fns'
+import { useCallback, useEffect, useMemo, useState } from 'react'
+import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { toast } from 'sonner'
-import { CalendarCheck, Save, Download, Printer, Eye } from 'lucide-react'
-import { attendanceApi, studentsApi, classesApi } from '@/lib/api'
-import { useAttendanceStore } from '@/store/attendanceStore'
-import { Pagination } from '@/components/ui/Pagination'
-import { TableRowSkeleton, EmptyState } from '@/components/ui/Skeletons'
+import { format } from 'date-fns'
+import { CalendarCheck, CheckCheck, Eye, ListChecks, Printer, Save } from 'lucide-react'
+import { attendanceApi, classesApi, type PaginatedResponse } from '@/lib/api'
+import { chunk } from '@/lib/chunk'
+import { fetchAllPages } from '@/lib/fetchAllPages'
+import { formatShortDate } from '@/lib/utils'
+import { useAttendanceStore, type PendingMark } from '@/store/attendanceStore'
+import { useSettingsStore } from '@/store/settingsStore'
+import { useTablePrefsStore } from '@/store/tablePrefsStore'
 import { useT } from '@/hooks/useT'
 import { usePageTitle } from '@/hooks/usePageTitle'
 import { useCan } from '@/hooks/useAccess'
 import { useAttendanceRealtime } from '@/hooks/useAttendanceRealtime'
-import { STATUS_CONFIG, type Status } from './constants'
-import { AttendanceRow } from './components/AttendanceRow'
+import { SearchBar } from '@/components/ui/SearchBar'
+import { EmptyState } from '@/components/ui/Skeletons'
+import { DiscardDialog } from '@/components/ui/DiscardDialog'
+import { PageHeader } from '@/components/ui/PageHeader'
+import { primaryButton, secondaryButton, toolButton } from '@/components/ui/styles'
+import { DataTable } from '@/components/ui/data-table/DataTable'
+import { StatusTabs } from '@/components/ui/data-table/StatusTabs'
+import { FilterSelect } from '@/components/ui/data-table/FilterSelect'
+import { BulkMenu } from '@/components/ui/data-table/BulkMenu'
+import { DayStepper } from '@/components/ui/data-table/DayStepper'
+import type { ClassRoom } from '@/types'
+import { useAttendanceColumns } from './useAttendanceColumns'
+import { STATUSES, isStatus, toMarks, type SheetRow } from './attendanceMeta'
+import { AttendanceMobileRow } from './components/AttendanceMobileRow'
+import { AttendanceRowActions } from './components/AttendanceRowActions'
 import { AttendancePrintView } from './components/AttendancePrintView'
-import type { Student, AttendanceRecord } from '@/types'
 
-const LIMIT = 20
+const TABLE_ID = 'attendance'
+const DEFAULT_LIMIT = 50
+const BULK_LIMIT = 100
 
+type ApiRow = Omit<SheetRow, 'id'>
+
+/** The API pairs each child with their mark; the table keys rows on the child */
+const toSheet = (res: PaginatedResponse<ApiRow>): PaginatedResponse<SheetRow> => ({
+  ...res,
+  data: res.data.map((r) => ({ ...r, id: r.student.id })),
+})
+
+/** Every attendance query: the register, the dashboard cards, a student's history and heatmap */
+const isAttendanceKey = (key: readonly unknown[]) => String(key[0]).startsWith('attendance')
+
+/** /admin/attendance: one day's register, a row per active child, marked in place */
 export function AttendancePage() {
   usePageTitle('Attendance')
   const t = useT()
-  const canEdit = useCan('attendance').edit
+  const lang = useSettingsStore((s) => s.lang)
+  const can = useCan('attendance')
+  const canViewStudents = useCan('students').view
   const queryClient = useQueryClient()
-  const [printOpen, setPrintOpen] = useState(false)
   const {
     selectedDate,
-    page,
-    statusFilter,
     classFilter,
+    statusFilter,
+    search,
+    sort,
+    order,
+    page,
     pendingChanges,
-    setDate,
-    setPage,
-    setStatusFilter,
+    setSelectedDate,
     setClassFilter,
+    setStatusFilter,
+    setSearch,
+    setSort,
+    setPage,
     setPending,
+    setPendingForMany,
+    dropPending,
     clearPending,
   } = useAttendanceStore()
+  const limit = useTablePrefsStore((s) => s.limits[TABLE_ID] ?? DEFAULT_LIMIT)
+  const today = format(new Date(), 'yyyy-MM-dd')
 
+  // Another teacher's save on this day refetches the register; unsaved marks stay on top
   useAttendanceRealtime(selectedDate)
 
+  // A new day or class drops unsaved marks, so ask first
+  const [pendingSwitch, setPendingSwitch] = useState<(() => void) | null>(null)
+  const guarded = (action: () => void) => {
+    if (pendingChanges.size > 0) setPendingSwitch(() => action)
+    else action()
+  }
+  const [printRows, setPrintRows] = useState<SheetRow[] | null>(null)
+
+  // Closing the tab with unsaved marks asks the browser to confirm
+  useEffect(() => {
+    if (pendingChanges.size === 0) return
+    const warn = (e: BeforeUnloadEvent) => e.preventDefault()
+    window.addEventListener('beforeunload', warn)
+    return () => window.removeEventListener('beforeunload', warn)
+  }, [pendingChanges.size])
+
   const { data: classesData } = useQuery({
-    queryKey: ['classes', { page: 1, search: '', status: 'active' }],
-    queryFn: () => classesApi.getAll({ limit: 50, status: 'active' }),
-    staleTime: 60_000,
+    queryKey: ['classes', { page: 1, limit: 100, status: 'active' }],
+    queryFn: () => classesApi.getAll({ page: 1, limit: 100, status: 'active' }),
   })
-  const classes = classesData?.data ?? []
-  const selectedClassName = classFilter
-    ? (classes.find((c) => c.id === classFilter)?.name ?? '')
-    : ''
 
-  const { data: studentsData, isLoading: studentsLoading } = useQuery({
-    queryKey: ['students', { page, limit: LIMIT, status: 'active', class_id: classFilter }],
-    queryFn: () =>
-      studentsApi.getAll({ page, limit: LIMIT, status: 'active', class_id: classFilter }),
+  const filters = {
+    date: selectedDate,
+    class_id: classFilter,
+    status: statusFilter,
+    search,
+    sort,
+    order,
+  }
+
+  // Keyed under ['attendance', date] so the Realtime hook's invalidation reaches it
+  const { data, isLoading, isFetching } = useQuery({
+    queryKey: ['attendance', selectedDate, { page, limit, ...filters }],
+    queryFn: () => attendanceApi.getSheet({ page, limit, ...filters }).then(toSheet),
     placeholderData: (prev) => prev,
-    staleTime: 60_000,
   })
+  const rows = data?.data ?? []
+  const meta = data?.meta
 
-  const { data: recordsData } = useQuery({
-    queryKey: ['attendance', selectedDate],
-    queryFn: () => attendanceApi.getByDate(selectedDate, { limit: 999 }),
-    staleTime: 30_000,
-  })
+  const fetchSheet = (status: string) =>
+    fetchAllPages((p, l) =>
+      attendanceApi.getSheet({ ...filters, status, page: p, limit: l }).then(toSheet)
+    )
+  const fetchAll = () => fetchSheet(statusFilter)
 
-  const { data: allStudentsData } = useQuery({
-    queryKey: ['students-print', { status: 'active', class_id: classFilter }],
-    queryFn: () => studentsApi.getAll({ limit: 100, status: 'active', class_id: classFilter }),
-    enabled: printOpen,
-    staleTime: 60_000,
-  })
-
-  const bulkMutation = useMutation({
-    mutationFn: attendanceApi.bulkMark,
-    onSuccess: () => {
-      queryClient.invalidateQueries({ queryKey: ['attendance'] })
-      clearPending()
-      toast.success('Attendance saved')
+  const saveMutation = useMutation({
+    mutationFn: async () => {
+      const marks = toMarks(selectedDate, pendingChanges)
+      let saved = 0
+      for (const group of chunk(marks, BULK_LIMIT)) {
+        saved += (await attendanceApi.bulkMark(group)).updated
+      }
+      return { saved, ids: marks.map((m) => m.student_id) }
     },
-    onError: () => {
-      toast.error('Failed to save attendance. Please try again.')
+    onSuccess: ({ saved, ids }) => {
+      dropPending(ids)
+      toast.success(saved === 1 ? 'Attendance saved' : `${saved} marks saved`)
+    },
+    onError: () => toast.error('Failed to save attendance. Please try again.'),
+    onSettled: () => {
+      queryClient.invalidateQueries({ predicate: (q) => isAttendanceKey(q.queryKey) })
     },
   })
 
-  const students = studentsData?.data ?? []
-  const meta = studentsData?.meta
-  const records: AttendanceRecord[] = recordsData?.data ?? []
+  // Every child in the class (and search) with no mark yet, on any page, becomes present
+  const markRestMutation = useMutation({
+    mutationFn: () => fetchSheet('unmarked'),
+    onSuccess: (unmarked) => {
+      const ids = unmarked.map((r) => r.id).filter((id) => !pendingChanges.has(id))
+      if (ids.length === 0) {
+        toast.success('Everyone is already marked')
+        return
+      }
+      setPendingForMany(ids, { status: 'present' })
+    },
+    onError: () => toast.error('Failed to load the register. Please try again.'),
+  })
 
-  const getStatus = (studentId: string): Status | null => {
-    if (pendingChanges[studentId]) return pendingChanges[studentId].status
-    const record = records.find((r) => r.student_id === studentId)
-    return (record?.status as Status) ?? null
-  }
+  const printMutation = useMutation({
+    mutationFn: fetchAll,
+    onSuccess: setPrintRows,
+    onError: () => toast.error('Failed to load the register. Please try again.'),
+  })
 
-  const handleSave = () => {
-    const filtered = statusFilter
-      ? Object.entries(pendingChanges).filter(([, change]) => change.status === statusFilter)
-      : Object.entries(pendingChanges)
-    const toSave = filtered.map(([student_id, { status, notes }]) => ({
-      student_id,
-      status,
-      notes: notes || undefined,
-      date: selectedDate,
-      recorded_by: 'admin',
-    }))
-    if (toSave.length === 0) return
-    bulkMutation.mutate(toSave)
-  }
+  const onCellChange = useCallback(
+    (row: SheetRow, change: PendingMark) => setPending(row.id, change),
+    [setPending]
+  )
+  const columns = useAttendanceColumns({
+    canEdit: can.edit,
+    profileLinks: canViewStudents,
+    pending: pendingChanges,
+    onChange: onCellChange,
+  })
 
-  const pendingCount = Object.keys(pendingChanges).length
-  const markAllPresent = () => students.forEach((s: Student) => setPending(s.id, 'present'))
-  const filteredStudents = statusFilter
-    ? students.filter((s: Student) => getStatus(s.id) === statusFilter)
-    : students
+  const classOptions = useMemo(
+    () => [
+      { value: '', label: t('all') },
+      ...(classesData?.data ?? []).map((c: ClassRoom) => ({ value: c.id, label: c.name })),
+    ],
+    [classesData, t]
+  )
+  const statusOptions = STATUSES.map((s) => ({ value: s.value, label: t(s.label) }))
+  const className = classOptions.find((c) => c.value === classFilter && c.value)?.label ?? ''
+  const dayLabel = formatShortDate(selectedDate, lang)
+  const unsaved = pendingChanges.size
 
-  const saveLabel =
-    pendingCount === 1
-      ? t('saveChanges', { n: pendingCount })
-      : t('saveChangesPlural', { n: pendingCount })
+  const actions = (row: SheetRow, variant: 'table' | 'menu') => (
+    <AttendanceRowActions
+      row={row}
+      variant={variant}
+      profileLink={canViewStudents}
+      onUndo={pendingChanges.has(row.id) ? (r) => dropPending([r.id]) : undefined}
+    />
+  )
 
-  const handleExportCsv = async () => {
-    const all = await attendanceApi.getByDate(selectedDate, { limit: 1000 })
-    const rows = all.data ?? []
-
-    const header = 'Student Name,Class,Status,Notes,Date'
-    const lines = rows.map((r: AttendanceRecord) => {
-      const name = (r.students?.full_name ?? '').replace(/,/g, ' ')
-      const cls = (r.students?.class_name ?? '').replace(/,/g, ' ')
-      const notes = (r.notes ?? '').replace(/,/g, ' ')
-      return `${name},${cls},${r.status},${notes},${r.date}`
-    })
-
-    const csv = [header, ...lines].join('\n')
-    const blob = new Blob([csv], { type: 'text/csv;charset=utf-8;' })
-    const url = URL.createObjectURL(blob)
-    const a = document.createElement('a')
-    a.href = url
-    a.download = `attendance-${selectedDate}.csv`
-    a.click()
-    URL.revokeObjectURL(url)
-  }
+  const saveButton = (
+    <button
+      type="button"
+      onClick={() => saveMutation.mutate()}
+      disabled={unsaved === 0 || saveMutation.isPending}
+      className={`${primaryButton} flex-1 md:flex-none disabled:opacity-50 disabled:cursor-not-allowed`}
+    >
+      <Save size={16} />
+      {saveMutation.isPending
+        ? t('sheetSaving')
+        : unsaved > 0
+          ? t('sheetSaveCount', { n: unsaved })
+          : t('sheetAllSaved')}
+    </button>
+  )
 
   return (
-    <div className="p-4 md:p-8">
-      {/* Header */}
-      <div className="flex flex-col gap-3 md:flex-row md:items-center md:justify-between mb-6">
-        <div>
-          <div className="flex flex-wrap items-center gap-2">
-            <h1 className="text-2xl md:text-3xl font-fun font-bold text-gray-900 dark:text-gray-100">
-              {t('attendance')}
-            </h1>
-            {!canEdit && (
-              <span className="inline-flex items-center gap-1 rounded-full bg-wash-butter text-ink-butter px-2.5 py-0.5 text-xs font-extrabold">
-                <Eye size={12} />
-                {t('viewOnly')}
-              </span>
-            )}
-          </div>
-          <p className="text-gray-500 dark:text-gray-400 mt-0.5 text-sm">
-            {format(new Date(selectedDate + 'T00:00:00'), 'EEEE, MMMM d, yyyy')}
-          </p>
-        </div>
-        <div className="flex flex-wrap items-center gap-2">
-          <input
-            type="date"
-            value={selectedDate}
-            onChange={(e) => setDate(e.target.value)}
-            className="flex-1 md:flex-none border border-gray-200 dark:border-gray-700 rounded-xl px-4 py-2.5 text-sm focus:outline-none focus:ring-2 focus:ring-kinder-orange/50 bg-white dark:bg-gray-800 dark:text-gray-200"
-          />
-          <select
-            value={classFilter}
-            onChange={(e) => setClassFilter(e.target.value)}
-            className="flex-1 md:flex-none border border-gray-200 dark:border-gray-700 rounded-xl px-3 py-2.5 text-sm bg-white dark:bg-gray-800 dark:text-gray-300 focus:outline-none focus:ring-2 focus:ring-kinder-orange/50 text-gray-600"
-          >
-            <option value="">{t('allClasses')}</option>
-            {classes.map((cls) => (
-              <option key={cls.id} value={cls.id}>
-                {cls.name}
-              </option>
-            ))}
-          </select>
-          <button
-            onClick={handleExportCsv}
-            className="flex items-center justify-center gap-2 flex-1 md:flex-none border border-gray-200 dark:border-gray-700 text-gray-600 dark:text-gray-300 px-4 py-2.5 rounded-xl text-sm font-semibold hover:bg-gray-50 dark:hover:bg-gray-800 transition-all"
-          >
-            <Download size={15} />
-            {t('exportCsv')}
-          </button>
-          <button
-            onClick={() => setPrintOpen(true)}
-            className="flex items-center justify-center gap-2 flex-1 md:flex-none border border-gray-200 dark:border-gray-700 text-gray-600 dark:text-gray-300 px-4 py-2.5 rounded-xl text-sm font-semibold hover:bg-gray-50 dark:hover:bg-gray-800 transition-all"
-          >
-            <Printer size={15} />
-            {t('printAttendance')}
-          </button>
-          {canEdit && (
-            <button
-              onClick={markAllPresent}
-              className="flex-1 md:flex-none border border-green-200 dark:border-green-800 text-green-700 dark:text-green-400 px-4 py-2.5 rounded-xl text-sm font-semibold hover:bg-green-50 dark:hover:bg-green-900/20 transition-all"
-            >
-              {t('markAllPresent')}
-            </button>
-          )}
-          {canEdit && pendingCount > 0 && (
-            <button
-              onClick={handleSave}
-              disabled={bulkMutation.isPending}
-              className="flex items-center justify-center gap-2 flex-1 md:flex-none bg-kinder-green text-white px-5 py-2.5 rounded-xl font-semibold hover:bg-green-600 transition-all disabled:opacity-60 shadow-sm"
-            >
-              <Save size={16} />
-              {bulkMutation.isPending ? t('saving') : saveLabel}
-            </button>
-          )}
-        </div>
-      </div>
-
-      {/* Status filter tabs */}
-      <div className="flex gap-2 mb-6 overflow-x-auto pb-1">
-        {(['', 'present', 'absent', 'late', 'excused'] as const).map((s) => {
-          const isAll = s === ''
-          const cfg = !isAll ? STATUS_CONFIG[s] : null
-          const isActive = statusFilter === s
-          return (
-            <button
-              key={s}
-              onClick={() => setStatusFilter(s)}
-              className={`flex items-center gap-1.5 px-4 py-2 rounded-xl text-sm font-semibold border transition-all ${
-                isActive
-                  ? isAll
-                    ? 'bg-gray-900 dark:bg-gray-100 text-white dark:text-gray-900 border-gray-900 dark:border-gray-100'
-                    : cfg!.bg + ' border-current'
-                  : 'bg-white dark:bg-gray-800 text-gray-500 dark:text-gray-400 border-gray-200 dark:border-gray-700 hover:border-gray-300 dark:hover:border-gray-600'
-              }`}
-            >
-              {!isAll && cfg && <span className={`w-2 h-2 rounded-full ${cfg.dot}`} />}
-              {isAll ? t('all') : t(cfg!.labelKey)}
-            </button>
+    <div className="p-4 md:p-8 space-y-5">
+      <PageHeader
+        title={t('attendance')}
+        subtitle={
+          meta ? `${dayLabel}, ${t('sheetChildrenCount', { n: meta.total })}` : t('loading')
+        }
+        actions={
+          can.edit ? (
+            <>
+              <button
+                type="button"
+                onClick={() => markRestMutation.mutate()}
+                disabled={markRestMutation.isPending}
+                className={`${secondaryButton} flex-1 md:flex-none`}
+              >
+                <CheckCheck size={16} />
+                {markRestMutation.isPending ? t('attPreparing') : t('attMarkRest')}
+              </button>
+              {saveButton}
+            </>
+          ) : (
+            <span className="inline-flex items-center gap-1.5 rounded-full bg-wash-butter text-ink-butter px-3 py-1.5 text-xs font-extrabold">
+              <Eye size={14} />
+              {t('viewOnly')}
+            </span>
           )
-        })}
-      </div>
+        }
+      />
 
-      {/* Table (read-only without attendance edit: the fieldset disables every control in it) */}
-      <fieldset disabled={!canEdit} className="min-w-0 border-0 p-0 m-0">
-        <div className="bg-white dark:bg-gray-900 rounded-3xl shadow-sm border-2 border-gray-200 dark:border-gray-800 overflow-hidden">
-          <table className="w-full">
-            <thead>
-              <tr className="border-b border-gray-200 dark:border-gray-800 bg-gray-50/60 dark:bg-gray-800/60">
-                <th className="text-left px-3 md:px-6 py-2 md:py-3.5 text-xs font-bold text-gray-500 dark:text-gray-400 uppercase tracking-wider">
-                  {t('student')}
-                </th>
-                <th className="text-left px-3 md:px-6 py-2 md:py-3.5 text-xs font-bold text-gray-500 dark:text-gray-400 uppercase tracking-wider">
-                  {t('class')}
-                </th>
-                <th className="text-left px-3 md:px-6 py-2 md:py-3.5 text-xs font-bold text-gray-500 dark:text-gray-400 uppercase tracking-wider">
-                  {t('markAttendance')}
-                </th>
-              </tr>
-            </thead>
-            <tbody>
-              {studentsLoading
-                ? Array.from({ length: 8 }).map((_, i) => <TableRowSkeleton key={i} cols={3} />)
-                : filteredStudents.map((student: Student, i: number) => (
-                    <AttendanceRow
-                      key={student.id}
-                      student={student}
-                      status={getStatus(student.id)}
-                      notes={pendingChanges[student.id]?.notes}
-                      isPending={!!pendingChanges[student.id]}
-                      index={i}
-                      onMark={setPending}
-                    />
-                  ))}
-            </tbody>
-          </table>
-
-          {!studentsLoading && filteredStudents.length === 0 && (
-            <EmptyState
-              icon={CalendarCheck}
-              title={t('noStudentsToShow')}
-              subtitle={
-                statusFilter
-                  ? t('noStudentsMarked', { status: t(statusFilter as Status) })
-                  : t('noStudentsEnrolled')
-              }
+      <DataTable
+        tableId={TABLE_ID}
+        columns={columns}
+        rows={rows}
+        isLoading={isLoading}
+        isFetching={isFetching}
+        sort={{ key: sort, order }}
+        onSortChange={(s) => setSort(s.key, s.order)}
+        page={page}
+        totalPages={meta?.totalPages ?? 0}
+        total={meta?.total ?? 0}
+        limit={limit}
+        limitOptions={[20, 50, 100]}
+        onPageChange={setPage}
+        selectionKey={JSON.stringify(filters)}
+        rowClassName={(r) => (pendingChanges.has(r.id) ? 'bg-wash-peach/40' : '')}
+        tabs={
+          <StatusTabs
+            tabs={[
+              { value: '', label: t('all') },
+              { value: 'unmarked', label: t('notMarked') },
+              ...statusOptions,
+            ]}
+            value={statusFilter}
+            onChange={setStatusFilter}
+            count={meta?.total}
+          />
+        }
+        filters={
+          <>
+            <DayStepper
+              className="w-full md:w-auto"
+              value={selectedDate}
+              max={today}
+              onChange={(d) => guarded(() => setSelectedDate(d))}
             />
-          )}
-        </div>
-      </fieldset>
+            <FilterSelect
+              className="flex-1 md:flex-none"
+              label={t('class')}
+              value={classFilter}
+              onChange={(v) => guarded(() => setClassFilter(v))}
+              options={classOptions}
+            />
+            <div className="w-full md:w-56">
+              <SearchBar
+                compact
+                value={search}
+                onChange={setSearch}
+                placeholder={t('sheetSearch')}
+              />
+            </div>
+          </>
+        }
+        toolbarActions={
+          <button
+            type="button"
+            onClick={() => printMutation.mutate()}
+            disabled={printMutation.isPending}
+            aria-label={t('printAttendance')}
+            className={`${toolButton} max-md:px-2.5`}
+          >
+            <Printer size={16} />
+            <span className="hidden md:inline">
+              {printMutation.isPending ? t('attPreparing') : t('printAttendance')}
+            </span>
+          </button>
+        }
+        rowActions={(r) => actions(r, 'table')}
+        mobileRow={(r) => (
+          <AttendanceMobileRow
+            row={r}
+            pending={pendingChanges.get(r.id)}
+            onChange={(change) => setPending(r.id, change)}
+            canEdit={can.edit}
+            profileLink={canViewStudents}
+          />
+        )}
+        mobileActions={(r) => actions(r, 'menu')}
+        emptyState={
+          <EmptyState
+            icon={CalendarCheck}
+            title={t('attNoChildren')}
+            subtitle={search ? t('noResultsFor', { q: search }) : ''}
+          />
+        }
+        footer={
+          unsaved > 0 && can.edit ? (
+            <div className="flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between">
+              <p className="text-sm font-bold text-ink-peach">
+                {t('sheetUnsavedNote', { n: unsaved })}
+              </p>
+              <div className="flex gap-2">
+                <button
+                  type="button"
+                  onClick={clearPending}
+                  className={`${secondaryButton} flex-1 sm:flex-none`}
+                >
+                  {t('sheetDiscard')}
+                </button>
+                {saveButton}
+              </div>
+            </div>
+          ) : undefined
+        }
+        fetchAll={fetchAll}
+        exportName={`attendance-${selectedDate}`}
+        bulkActions={
+          can.edit
+            ? ({ getIds, clear }) => (
+                <BulkMenu
+                  icon={ListChecks}
+                  label={t('attMarkAs')}
+                  options={statusOptions}
+                  onSelect={async (value) => {
+                    if (!isStatus(value)) return
+                    const ids = await getIds()
+                    clear()
+                    setPendingForMany(ids, { status: value })
+                  }}
+                />
+              )
+            : undefined
+        }
+      />
 
-      {meta && meta.totalPages > 1 && (
-        <Pagination
-          page={page}
-          totalPages={meta.totalPages}
-          total={meta.total}
-          limit={LIMIT}
-          onPageChange={setPage}
-        />
-      )}
-
-      {printOpen && (
+      <DiscardDialog
+        show={!!pendingSwitch}
+        onConfirm={() => {
+          pendingSwitch?.()
+          setPendingSwitch(null)
+        }}
+        onCancel={() => setPendingSwitch(null)}
+      />
+      {printRows && (
         <AttendancePrintView
-          students={allStudentsData?.data ?? []}
-          records={records}
+          rows={printRows}
           selectedDate={selectedDate}
-          classFilter={selectedClassName}
-          onClose={() => setPrintOpen(false)}
+          className={className}
+          onClose={() => setPrintRows(null)}
         />
       )}
     </div>

@@ -650,17 +650,21 @@ describe('incidentsStore', () => {
 })
 
 // ═════════════════════════════════════════════════════════════════════════════
-// careersStore — page, search, statusFilter
+// careersStore — page, search, statusFilter, typeFilter, sort
 // ═════════════════════════════════════════════════════════════════════════════
 
 describe('careersStore', () => {
   beforeEach(() => useCareersStore.getState().reset())
 
-  test('defaults: page 1, empty search/filters', () => {
-    const s = useCareersStore.getState()
-    expect(s.page).toBe(1)
-    expect(s.search).toBe('')
-    expect(s.statusFilter).toBe('')
+  test('defaults: page 1, no filters, website order', () => {
+    expect(useCareersStore.getState()).toMatchObject({
+      page: 1,
+      search: '',
+      statusFilter: '',
+      typeFilter: '',
+      sort: 'display_order',
+      order: 'asc',
+    })
   })
 
   test('setSearch resets page to 1', () => {
@@ -671,235 +675,275 @@ describe('careersStore', () => {
     expect(s.page).toBe(1)
   })
 
-  test('setStatusFilter resets page to 1', () => {
+  test('setStatusFilter, setTypeFilter and setSort reset page to 1', () => {
     useCareersStore.getState().setPage(3)
     useCareersStore.getState().setStatusFilter('published')
-    const s = useCareersStore.getState()
-    expect(s.statusFilter).toBe('published')
-    expect(s.page).toBe(1)
+    expect(useCareersStore.getState()).toMatchObject({ statusFilter: 'published', page: 1 })
+    useCareersStore.getState().setPage(3)
+    useCareersStore.getState().setTypeFilter('part_time')
+    expect(useCareersStore.getState()).toMatchObject({ typeFilter: 'part_time', page: 1 })
+    useCareersStore.getState().setPage(2)
+    useCareersStore.getState().setSort('title', 'desc')
+    expect(useCareersStore.getState()).toMatchObject({ sort: 'title', order: 'desc', page: 1 })
   })
 
   test('setPage preserves filters', () => {
     useCareersStore.getState().setSearch('test')
     useCareersStore.getState().setStatusFilter('draft')
+    useCareersStore.getState().setTypeFilter('contract')
     useCareersStore.getState().setPage(3)
-    const s = useCareersStore.getState()
-    expect(s.page).toBe(3)
-    expect(s.search).toBe('test')
-    expect(s.statusFilter).toBe('draft')
+    expect(useCareersStore.getState()).toMatchObject({
+      page: 3,
+      search: 'test',
+      statusFilter: 'draft',
+      typeFilter: 'contract',
+    })
   })
 
   test('reset returns to initial state', () => {
     useCareersStore.getState().setSearch('test')
     useCareersStore.getState().setStatusFilter('published')
+    useCareersStore.getState().setTypeFilter('internship')
+    useCareersStore.getState().setSort('created_at', 'desc')
     useCareersStore.getState().setPage(5)
     useCareersStore.getState().reset()
-    const s = useCareersStore.getState()
-    expect(s.page).toBe(1)
-    expect(s.search).toBe('')
-    expect(s.statusFilter).toBe('')
+    expect(useCareersStore.getState()).toMatchObject({
+      page: 1,
+      search: '',
+      statusFilter: '',
+      typeFilter: '',
+      sort: 'display_order',
+      order: 'asc',
+    })
   })
 })
 
 // ═════════════════════════════════════════════════════════════════════════════
-// jobApplicationsStore — page, search, statusFilter, postingFilter
+// jobApplicationsStore — page, search, statusFilter, postingFilter, sort
 // ═════════════════════════════════════════════════════════════════════════════
 
 describe('jobApplicationsStore', () => {
   beforeEach(() => useJobApplicationsStore.getState().reset())
 
-  test('defaults: page 1, empty search/filters', () => {
-    const s = useJobApplicationsStore.getState()
-    expect(s.page).toBe(1)
-    expect(s.search).toBe('')
-    expect(s.statusFilter).toBe('')
-    expect(s.postingFilter).toBe('')
+  test('defaults: page 1, no filters, newest first', () => {
+    expect(useJobApplicationsStore.getState()).toMatchObject({
+      page: 1,
+      search: '',
+      statusFilter: '',
+      postingFilter: '',
+      sort: 'created_at',
+      order: 'desc',
+    })
   })
 
-  test('setSearch resets page to 1', () => {
-    useJobApplicationsStore.getState().setPage(5)
-    useJobApplicationsStore.getState().setSearch('Ali')
-    const s = useJobApplicationsStore.getState()
-    expect(s.search).toBe('Ali')
-    expect(s.page).toBe(1)
+  test('setSearch, setStatusFilter, setPostingFilter and setSort reset page to 1', () => {
+    const st = useJobApplicationsStore.getState
+    st().setPage(4)
+    st().setSearch('Ali')
+    expect(st()).toMatchObject({ search: 'Ali', page: 1 })
+    st().setPage(4)
+    st().setStatusFilter('hired')
+    expect(st()).toMatchObject({ statusFilter: 'hired', page: 1 })
+    st().setPage(4)
+    st().setPostingFilter('p-1')
+    expect(st()).toMatchObject({ postingFilter: 'p-1', page: 1 })
+    st().setPage(4)
+    st().setSort('applicant_name', 'asc')
+    expect(st()).toMatchObject({ sort: 'applicant_name', order: 'asc', page: 1 })
   })
 
-  test('setStatusFilter resets page to 1', () => {
+  test('setPage preserves filters', () => {
+    useJobApplicationsStore.getState().setStatusFilter('new')
+    useJobApplicationsStore.getState().setPostingFilter('p-2')
     useJobApplicationsStore.getState().setPage(3)
-    useJobApplicationsStore.getState().setStatusFilter('reviewed')
-    const s = useJobApplicationsStore.getState()
-    expect(s.statusFilter).toBe('reviewed')
-    expect(s.page).toBe(1)
-  })
-
-  test('setPostingFilter resets page to 1', () => {
-    useJobApplicationsStore.getState().setPage(2)
-    useJobApplicationsStore.getState().setPostingFilter('posting-uuid-1')
-    const s = useJobApplicationsStore.getState()
-    expect(s.postingFilter).toBe('posting-uuid-1')
-    expect(s.page).toBe(1)
-  })
-
-  test('setPage preserves all filters', () => {
-    useJobApplicationsStore.getState().setSearch('test')
-    useJobApplicationsStore.getState().setStatusFilter('hired')
-    useJobApplicationsStore.getState().setPostingFilter('posting-1')
-    useJobApplicationsStore.getState().setPage(4)
-    const s = useJobApplicationsStore.getState()
-    expect(s.page).toBe(4)
-    expect(s.search).toBe('test')
-    expect(s.statusFilter).toBe('hired')
-    expect(s.postingFilter).toBe('posting-1')
+    expect(useJobApplicationsStore.getState()).toMatchObject({
+      page: 3,
+      statusFilter: 'new',
+      postingFilter: 'p-2',
+    })
   })
 
   test('reset returns to initial state', () => {
-    useJobApplicationsStore.getState().setSearch('test')
-    useJobApplicationsStore.getState().setStatusFilter('rejected')
-    useJobApplicationsStore.getState().setPostingFilter('posting-1')
-    useJobApplicationsStore.getState().setPage(5)
+    useJobApplicationsStore.getState().setSearch('x')
+    useJobApplicationsStore.getState().setPostingFilter('p-1')
+    useJobApplicationsStore.getState().setSort('status', 'asc')
     useJobApplicationsStore.getState().reset()
-    const s = useJobApplicationsStore.getState()
-    expect(s.page).toBe(1)
-    expect(s.search).toBe('')
-    expect(s.statusFilter).toBe('')
-    expect(s.postingFilter).toBe('')
+    expect(useJobApplicationsStore.getState()).toMatchObject({
+      search: '',
+      postingFilter: '',
+      sort: 'created_at',
+      order: 'desc',
+    })
   })
 })
 
 // ═════════════════════════════════════════════════════════════════════════════
-// attendanceStore — date, statusFilter, pendingChanges
+// attendanceStore — day, class, status tab, search, sort, page, pendingChanges
 // ═════════════════════════════════════════════════════════════════════════════
 
 describe('attendanceStore', () => {
-  beforeEach(() => {
-    useAttendanceStore.setState({
-      page: 1,
-      statusFilter: '',
-      pendingChanges: {},
-    })
+  beforeEach(() => useAttendanceStore.getState().reset())
+
+  test('defaults: today as a local date, page 1, no filters, by name, nothing pending', () => {
+    const s = useAttendanceStore.getState()
+    const now = new Date()
+    const local = [
+      now.getFullYear(),
+      String(now.getMonth() + 1).padStart(2, '0'),
+      String(now.getDate()).padStart(2, '0'),
+    ].join('-')
+    expect(s.selectedDate).toBe(local)
+    expect(s.page).toBe(1)
+    expect(s.classFilter).toBe('')
+    expect(s.statusFilter).toBe('')
+    expect(s.search).toBe('')
+    expect(s.sort).toBe('full_name')
+    expect(s.order).toBe('asc')
+    expect(s.pendingChanges.size).toBe(0)
   })
 
-  test('setDate resets page and clears pending changes', () => {
-    useAttendanceStore.getState().setPage(3)
-    useAttendanceStore.getState().setPending('s1', 'present')
-    useAttendanceStore.getState().setDate('2025-06-15')
-    const s = useAttendanceStore.getState()
+  test('a new day or class resets the page and drops unsaved marks', () => {
+    const st = useAttendanceStore.getState()
+    st.setPage(3)
+    st.setPending('s1', { status: 'present' })
+    st.setSelectedDate('2025-06-15')
+    let s = useAttendanceStore.getState()
     expect(s.selectedDate).toBe('2025-06-15')
     expect(s.page).toBe(1)
-    expect(s.pendingChanges).toEqual({})
-  })
+    expect(s.pendingChanges.size).toBe(0)
 
-  test('setStatusFilter resets page to 1', () => {
-    useAttendanceStore.getState().setPage(2)
-    useAttendanceStore.getState().setStatusFilter('absent')
-    const s = useAttendanceStore.getState()
-    expect(s.statusFilter).toBe('absent')
-    expect(s.page).toBe(1)
-  })
-
-  test('setPending merges into existing changes', () => {
-    useAttendanceStore.getState().setPending('s1', 'present')
-    useAttendanceStore.getState().setPending('s2', 'absent')
-    useAttendanceStore.getState().setPending('s3', 'late')
-    const s = useAttendanceStore.getState()
-    expect(s.pendingChanges).toEqual({
-      s1: { status: 'present', notes: undefined },
-      s2: { status: 'absent', notes: undefined },
-      s3: { status: 'late', notes: undefined },
-    })
-  })
-
-  test('setPending overwrites same student', () => {
-    useAttendanceStore.getState().setPending('s1', 'present')
-    useAttendanceStore.getState().setPending('s1', 'late')
-    expect(useAttendanceStore.getState().pendingChanges.s1).toEqual({
-      status: 'late',
-      notes: undefined,
-    })
-  })
-
-  test('clearPending removes all changes', () => {
-    useAttendanceStore.getState().setPending('s1', 'present')
-    useAttendanceStore.getState().setPending('s2', 'absent')
-    useAttendanceStore.getState().clearPending()
-    expect(useAttendanceStore.getState().pendingChanges).toEqual({})
-  })
-
-  test('classFilter defaults to empty string', () => {
-    expect(useAttendanceStore.getState().classFilter).toBe('')
-  })
-
-  test('setClassFilter resets page to 1', () => {
-    useAttendanceStore.getState().setPage(3)
-    useAttendanceStore.getState().setClassFilter('class-uuid-1')
-    const s = useAttendanceStore.getState()
+    s.setPage(2)
+    s.setPending('s1', { status: 'late' })
+    s.setClassFilter('class-uuid-1')
+    s = useAttendanceStore.getState()
     expect(s.classFilter).toBe('class-uuid-1')
     expect(s.page).toBe(1)
+    expect(s.pendingChanges.size).toBe(0)
+  })
+
+  test('tabs, search, sort and paging keep unsaved marks', () => {
+    const st = useAttendanceStore.getState()
+    st.setPending('s1', { status: 'absent' })
+    st.setPage(2)
+    st.setStatusFilter('unmarked')
+    expect(useAttendanceStore.getState().page).toBe(1)
+    st.setSearch('ali')
+    st.setSort('full_name', 'desc')
+    st.setPage(2)
+    const s = useAttendanceStore.getState()
+    expect(s.statusFilter).toBe('unmarked')
+    expect(s.search).toBe('ali')
+    expect(s.order).toBe('desc')
+    expect(s.pendingChanges.get('s1')).toEqual({ status: 'absent' })
+  })
+
+  test('a new status keeps a note already typed', () => {
+    const st = useAttendanceStore.getState()
+    st.setPending('s1', { status: 'absent', notes: 'Fever' })
+    st.setPending('s1', { status: 'excused' })
+    expect(useAttendanceStore.getState().pendingChanges.get('s1')).toEqual({
+      status: 'excused',
+      notes: 'Fever',
+    })
+  })
+
+  test('setPendingForMany marks several children and keeps their notes', () => {
+    const st = useAttendanceStore.getState()
+    st.setPending('s1', { status: 'absent', notes: 'Fever' })
+    st.setPendingForMany(['s1', 's2'], { status: 'present' })
+    const p = useAttendanceStore.getState().pendingChanges
+    expect(p.get('s1')).toEqual({ status: 'present', notes: 'Fever' })
+    expect(p.get('s2')).toEqual({ status: 'present' })
+  })
+
+  test('dropPending and clearPending remove unsaved marks', () => {
+    const st = useAttendanceStore.getState()
+    st.setPendingForMany(['s1', 's2', 's3'], { status: 'late' })
+    st.dropPending(['s2'])
+    expect([...useAttendanceStore.getState().pendingChanges.keys()]).toEqual(['s1', 's3'])
+    st.clearPending()
+    expect(useAttendanceStore.getState().pendingChanges.size).toBe(0)
   })
 })
 
 // ═════════════════════════════════════════════════════════════════════════════
-// dailyReportsStore — selectedDate, classFilter, page, pendingChanges
+// dailyReportsStore — day, class, tabs, search, sort, page, pendingChanges
 // ═════════════════════════════════════════════════════════════════════════════
 
 describe('dailyReportsStore', () => {
-  beforeEach(() => {
-    useDailyReportsStore.setState({
-      classFilter: '',
+  beforeEach(() => useDailyReportsStore.getState().reset())
+
+  test('defaults: today as a local date, page 1, no filters, by name, nothing pending', () => {
+    const s = useDailyReportsStore.getState()
+    const now = new Date()
+    const local = [
+      now.getFullYear(),
+      String(now.getMonth() + 1).padStart(2, '0'),
+      String(now.getDate()).padStart(2, '0'),
+    ].join('-')
+    expect(s.selectedDate).toBe(local)
+    expect(s).toMatchObject({
       page: 1,
-      pendingChanges: new Map(),
+      classFilter: '',
+      filledFilter: '',
+      search: '',
+      sort: 'full_name',
+      order: 'asc',
+    })
+    expect(s.pendingChanges.size).toBe(0)
+  })
+
+  test('a new day or class resets the page and drops unsaved edits', () => {
+    const st = useDailyReportsStore.getState
+    st().setPage(3)
+    st().setPendingChange('s1', { mood: 'happy' })
+    st().setSelectedDate('2026-04-01')
+    expect(st()).toMatchObject({ selectedDate: '2026-04-01', page: 1 })
+    expect(st().pendingChanges.size).toBe(0)
+    st().setPage(2)
+    st().setPendingChange('s1', { mood: 'happy' })
+    st().setClassFilter('class-uuid-1')
+    expect(st()).toMatchObject({ classFilter: 'class-uuid-1', page: 1 })
+    expect(st().pendingChanges.size).toBe(0)
+  })
+
+  test('search, tabs, sort and paging keep unsaved edits', () => {
+    const st = useDailyReportsStore.getState
+    st().setPendingChange('s1', { mood: 'happy' })
+    st().setPage(3)
+    st().setSearch('ali')
+    expect(st()).toMatchObject({ search: 'ali', page: 1 })
+    st().setFilledFilter('empty')
+    st().setSort('full_name', 'desc')
+    st().setPage(2)
+    expect(st()).toMatchObject({ filledFilter: 'empty', order: 'desc', page: 2 })
+    expect(st().pendingChanges.get('s1')).toEqual({ mood: 'happy' })
+  })
+
+  test('setPendingChange merges fields for the same child', () => {
+    useDailyReportsStore.getState().setPendingChange('s1', { mood: 'happy' })
+    useDailyReportsStore.getState().setPendingChange('s1', { nap_minutes: 60 })
+    expect(useDailyReportsStore.getState().pendingChanges.get('s1')).toEqual({
+      mood: 'happy',
+      nap_minutes: 60,
     })
   })
 
-  test('defaults: page 1, empty classFilter, empty pendingChanges', () => {
-    const s = useDailyReportsStore.getState()
-    expect(s.page).toBe(1)
-    expect(s.classFilter).toBe('')
-    expect(s.pendingChanges.size).toBe(0)
-  })
-
-  test('setClassFilter resets page to 1', () => {
-    useDailyReportsStore.getState().setPage(4)
-    useDailyReportsStore.getState().setClassFilter('class-uuid-1')
-    const s = useDailyReportsStore.getState()
-    expect(s.classFilter).toBe('class-uuid-1')
-    expect(s.page).toBe(1)
-  })
-
-  test('setPage preserves classFilter', () => {
-    useDailyReportsStore.getState().setClassFilter('class-uuid-1')
-    useDailyReportsStore.getState().setPage(3)
-    const s = useDailyReportsStore.getState()
-    expect(s.page).toBe(3)
-    expect(s.classFilter).toBe('class-uuid-1')
-  })
-
-  test('setSelectedDate resets page and clears pendingChanges', () => {
-    useDailyReportsStore.getState().setPage(3)
-    useDailyReportsStore.getState().setPendingChange('s1', { mood: 'happy' })
-    useDailyReportsStore.getState().setSelectedDate('2026-04-01')
-    const s = useDailyReportsStore.getState()
-    expect(s.selectedDate).toBe('2026-04-01')
-    expect(s.page).toBe(1)
-    expect(s.pendingChanges.size).toBe(0)
-  })
-
-  test('setPendingChange merges fields for same student', () => {
-    useDailyReportsStore.getState().setPendingChange('s1', { mood: 'happy' })
-    useDailyReportsStore.getState().setPendingChange('s1', { nap_minutes: 60 })
+  test('setPendingForMany applies one change to several children, keeping their other edits', () => {
+    useDailyReportsStore.getState().setPendingChange('s1', { nap_minutes: 30 })
+    useDailyReportsStore.getState().setPendingForMany(['s1', 's2'], { mood: 'tired' })
     const changes = useDailyReportsStore.getState().pendingChanges
-    expect(changes.get('s1')).toEqual({ mood: 'happy', nap_minutes: 60 })
+    expect(changes.get('s1')).toEqual({ nap_minutes: 30, mood: 'tired' })
+    expect(changes.get('s2')).toEqual({ mood: 'tired' })
   })
 
-  test('setPendingChange tracks multiple students independently', () => {
-    useDailyReportsStore.getState().setPendingChange('s1', { mood: 'happy' })
-    useDailyReportsStore.getState().setPendingChange('s2', { mood: 'tired', toilet_count: 2 })
-    const changes = useDailyReportsStore.getState().pendingChanges
-    expect(changes.get('s1')).toEqual({ mood: 'happy' })
-    expect(changes.get('s2')).toEqual({ mood: 'tired', toilet_count: 2 })
+  test('dropPending forgets the edits of those children only', () => {
+    useDailyReportsStore.getState().setPendingForMany(['s1', 's2', 's3'], { mood: 'okay' })
+    useDailyReportsStore.getState().dropPending(['s1', 's3'])
+    expect([...useDailyReportsStore.getState().pendingChanges.keys()]).toEqual(['s2'])
   })
 
-  test('clearPendingChanges removes all changes', () => {
+  test('clearPendingChanges removes every edit', () => {
     useDailyReportsStore.getState().setPendingChange('s1', { mood: 'happy' })
     useDailyReportsStore.getState().setPendingChange('s2', { nap_minutes: 30 })
     useDailyReportsStore.getState().clearPendingChanges()

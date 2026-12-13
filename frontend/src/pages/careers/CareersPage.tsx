@@ -1,214 +1,304 @@
-import { useState, useEffect } from 'react'
-import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query'
+import { useCallback, useEffect, useMemo, useState } from 'react'
+import { Link } from 'react-router-dom'
+import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { toast } from 'sonner'
-import { Plus, Briefcase } from 'lucide-react'
+import { Briefcase, Plus, RefreshCw, Users } from 'lucide-react'
 import { careersApi } from '@/lib/api'
+import { chunk } from '@/lib/chunk'
+import { fetchAllPages } from '@/lib/fetchAllPages'
 import { useCareersStore } from '@/store/careersStore'
-import { JobPostingModal } from '@/components/admin/JobPostingModal'
-import { Pagination } from '@/components/ui/Pagination'
-import { SearchBar } from '@/components/ui/SearchBar'
-import { AnnouncementCardSkeleton, EmptyState } from '@/components/ui/Skeletons'
+import { useTablePrefsStore } from '@/store/tablePrefsStore'
 import { useT } from '@/hooks/useT'
 import { usePageTitle } from '@/hooks/usePageTitle'
+import { useOptimisticRemove } from '@/hooks/useOptimisticRemove'
 import { useCan } from '@/hooks/useAccess'
-import { JobPostingCard } from './components/JobPostingCard'
-import type { JobPosting } from '@/types'
+import { SearchBar } from '@/components/ui/SearchBar'
+import { EmptyState } from '@/components/ui/Skeletons'
+import { DeleteDialog } from '@/components/ui/DeleteDialog'
+import { PageHeader } from '@/components/ui/PageHeader'
+import { primaryButton, secondaryButton } from '@/components/ui/styles'
+import { DataTable } from '@/components/ui/data-table/DataTable'
+import { StatusTabs } from '@/components/ui/data-table/StatusTabs'
+import { StatusChip } from '@/components/ui/data-table/StatusChip'
+import { StatusSelect } from '@/components/ui/data-table/StatusSelect'
+import { FilterSelect } from '@/components/ui/data-table/FilterSelect'
+import { BulkMenu } from '@/components/ui/data-table/BulkMenu'
+import type { JobPosting, JobPostingStatus } from '@/types'
+import { useCareersColumns } from './useCareersColumns'
+import { JOB_TYPE, JOB_TYPES, POSTING_STATUS, POSTING_STATUSES } from './postingMeta'
+import { PostingMobileRow } from './components/PostingMobileRow'
+import { PostingRowActions } from './components/PostingRowActions'
 
-const LIMIT = 9
-
-const POSTING_STATUSES = ['draft', 'published', 'closed'] as const
-
-const STATUS_TAB_STYLES: Record<string, string> = {
-  draft: 'bg-gray-100 text-gray-500 dark:bg-gray-800 dark:text-gray-400',
-  published: 'bg-green-50 text-green-600 dark:bg-green-900/30 dark:text-green-400',
-  closed: 'bg-red-50 text-red-500 dark:bg-red-900/30 dark:text-red-400',
-}
+const TABLE_ID = 'careers'
+const DEFAULT_LIMIT = 20
+const BULK_LIMIT = 100
+// The applications page's posting filter and the website's list read postings too
+const ALSO_INVALIDATE = [['job-postings-list'], ['careers-public']]
 
 export function CareersPage() {
   usePageTitle('Careers')
   const t = useT()
   const can = useCan('careers')
   const queryClient = useQueryClient()
-  const { page, search, statusFilter, setPage, setSearch, setStatusFilter } = useCareersStore()
+  const {
+    page,
+    search,
+    statusFilter,
+    typeFilter,
+    sort,
+    order,
+    setPage,
+    setSearch,
+    setStatusFilter,
+    setTypeFilter,
+    setSort,
+  } = useCareersStore()
+  const limit = useTablePrefsStore((s) => s.limits[TABLE_ID] ?? DEFAULT_LIMIT)
 
-  const [modalOpen, setModalOpen] = useState(false)
-  const [editing, setEditing] = useState<JobPosting | null>(null)
+  const [deleting, setDeleting] = useState<JobPosting | null>(null)
 
-  const openAdd = () => {
-    setEditing(null)
-    setModalOpen(true)
-  }
-  const openEdit = (posting: JobPosting) => {
-    setEditing(posting)
-    setModalOpen(true)
-  }
-  const closeModal = () => {
-    setModalOpen(false)
-    setEditing(null)
-  }
+  const filters = { search, status: statusFilter, type: typeFilter, sort, order }
 
   const { data, isLoading, isFetching } = useQuery({
-    queryKey: ['job-postings', { page, search, status: statusFilter }],
-    queryFn: () =>
-      careersApi.getPostings({
-        page,
-        limit: LIMIT,
-        search: search || undefined,
-        status: statusFilter || undefined,
-      }),
+    queryKey: ['job-postings', { page, limit, ...filters }],
+    queryFn: () => careersApi.getPostings({ page, limit, ...filters }),
     placeholderData: (prev) => prev,
+    staleTime: 30_000,
   })
-
-  const deleteMutation = useMutation({
-    mutationFn: careersApi.deletePosting,
-    onMutate: async (id: string) => {
-      await queryClient.cancelQueries({ queryKey: ['job-postings'] })
-      const snapshot = queryClient.getQueriesData<{
-        data: { id: string }[]
-        meta: { total: number }
-      }>({ queryKey: ['job-postings'] })
-      queryClient.setQueriesData<{ data: { id: string }[]; meta: { total: number } }>(
-        { queryKey: ['job-postings'] },
-        (old) =>
-          old?.data
-            ? {
-                ...old,
-                data: old.data.filter((item) => item.id !== id),
-                meta: { ...old.meta, total: Math.max(0, (old.meta?.total ?? 1) - 1) },
-              }
-            : old
-      )
-      return { snapshot }
-    },
-    onSuccess: () => {
-      toast.success(t('postingRemoved'))
-    },
-    onError: (_err, _id, ctx) => {
-      ctx?.snapshot?.forEach(([key, data]) => queryClient.setQueryData(key, data))
-      toast.error('Failed to remove posting. Please try again.')
-    },
-    onSettled: () => {
-      queryClient.invalidateQueries({ queryKey: ['job-postings'] })
-    },
-  })
-
-  const postingsList = data?.data ?? []
+  const postings = data?.data ?? []
   const meta = data?.meta
 
+  // Warm the next page so paging feels instant
   useEffect(() => {
     if (data && page < data.meta.totalPages) {
+      const next = {
+        page: page + 1,
+        limit,
+        search,
+        status: statusFilter,
+        type: typeFilter,
+        sort,
+        order,
+      }
       queryClient.prefetchQuery({
-        queryKey: ['job-postings', { page: page + 1, search, status: statusFilter }],
-        queryFn: () =>
-          careersApi.getPostings({
-            page: page + 1,
-            limit: LIMIT,
-            search: search || undefined,
-            status: statusFilter || undefined,
-          }),
+        queryKey: ['job-postings', next],
+        queryFn: () => careersApi.getPostings(next),
         staleTime: 30_000,
       })
     }
-  }, [data, page, search, statusFilter, queryClient])
+  }, [data, page, limit, search, statusFilter, typeFilter, sort, order, queryClient])
+
+  const { mutate: setStatus } = useMutation({
+    mutationFn: async ({ ids, status }: { ids: string[]; status: JobPostingStatus }) => {
+      if (ids.length === 1) {
+        await careersApi.updatePosting(ids[0], { status })
+        return 1
+      }
+      let updated = 0
+      for (const group of chunk(ids, BULK_LIMIT)) {
+        updated += (await careersApi.bulkPostingStatus(group, status)).updated
+      }
+      return updated
+    },
+    onSuccess: (updated) => {
+      toast.success(updated === 1 ? 'Status updated' : `Status updated for ${updated} postings`)
+    },
+    onError: () => {
+      toast.error('Failed to update status. Please try again.')
+    },
+    onSettled: () => {
+      queryClient.invalidateQueries({ queryKey: ['job-postings'] })
+      ALSO_INVALIDATE.forEach((key) => queryClient.invalidateQueries({ queryKey: key }))
+    },
+  })
+
+  const changeStatus = useCallback(
+    (posting: JobPosting, status: JobPostingStatus) => setStatus({ ids: [posting.id], status }),
+    [setStatus]
+  )
+  const columns = useCareersColumns({
+    canEdit: can.edit,
+    onStatusChange: can.edit ? changeStatus : undefined,
+  })
+
+  const remove = useOptimisticRemove({
+    queryKey: ['job-postings'],
+    alsoInvalidate: ALSO_INVALIDATE,
+    remove: async (ids) => {
+      if (ids.length === 1) return careersApi.deletePosting(ids[0])
+      for (const group of chunk(ids, BULK_LIMIT)) await careersApi.bulkDeletePostings(group)
+    },
+    successMessage: (n) => (n === 1 ? 'Posting removed' : `${n} postings removed`),
+    errorMessage: 'Failed to remove postings. Please try again.',
+  })
+
+  const fetchAll = () =>
+    fetchAllPages((p, l) => careersApi.getPostings({ ...filters, page: p, limit: l }))
+
+  const statusOptions = useMemo(
+    () =>
+      POSTING_STATUSES.map((s) => ({
+        value: s,
+        label: t(POSTING_STATUS[s].label),
+        tone: POSTING_STATUS[s].tone,
+      })),
+    [t]
+  )
+  const typeOptions = useMemo(
+    () => [
+      { value: '', label: t('all') },
+      ...JOB_TYPES.map((type) => ({ value: type, label: t(JOB_TYPE[type].label) })),
+    ],
+    [t]
+  )
+
+  const actions = (posting: JobPosting, variant: 'table' | 'menu') => (
+    <PostingRowActions
+      posting={posting}
+      variant={variant}
+      canEdit={can.edit}
+      onDelete={can.delete ? setDeleting : undefined}
+    />
+  )
 
   return (
-    <div className="p-4 md:p-8">
-      {/* Page header */}
-      <div className="flex flex-col gap-4 md:flex-row md:items-center md:justify-between mb-8">
-        <div>
-          <h1 className="text-2xl md:text-3xl font-fun font-bold text-gray-900 dark:text-white">
-            {t('jobPostings')}
-          </h1>
-          {meta && (
-            <p className="text-sm text-gray-500 dark:text-gray-400 mt-1">
-              {meta.total} {t('jobPostings').toLowerCase()}
-            </p>
-          )}
-        </div>
+    <div className="p-4 md:p-8 space-y-5">
+      <PageHeader
+        title={t('jobPostings')}
+        subtitle={meta ? t('careersTotal', { n: meta.total }) : t('loading')}
+        actions={
+          <>
+            <Link
+              to="/admin/careers/applications"
+              className={`${secondaryButton} flex-1 md:flex-none`}
+            >
+              <Users size={16} />
+              {t('jobApplications')}
+            </Link>
+            {can.create && (
+              <Link to="/admin/careers/new" className={`${primaryButton} flex-1 md:flex-none`}>
+                <Plus size={16} />
+                {t('careersNew')}
+              </Link>
+            )}
+          </>
+        }
+      />
 
-        {can.create && (
-          <button
-            onClick={openAdd}
-            className="flex items-center justify-center gap-2 bg-kinder-orange text-white px-5 py-2.5 rounded-xl font-semibold hover:bg-orange-600 transition-colors w-full md:w-auto"
-          >
-            <Plus size={18} />
-            {t('addPosting')}
-          </button>
+      <DataTable
+        tableId={TABLE_ID}
+        columns={columns}
+        rows={postings}
+        isLoading={isLoading}
+        isFetching={isFetching}
+        sort={{ key: sort, order }}
+        onSortChange={(s) => setSort(s.key, s.order)}
+        page={page}
+        totalPages={meta?.totalPages ?? 0}
+        total={meta?.total ?? 0}
+        limit={limit}
+        limitOptions={[10, 20, 50, 100]}
+        onPageChange={setPage}
+        selectionKey={JSON.stringify(filters)}
+        tabs={
+          <StatusTabs
+            tabs={[{ value: '', label: t('all') }, ...statusOptions]}
+            value={statusFilter}
+            onChange={setStatusFilter}
+            count={meta?.total}
+          />
+        }
+        filters={
+          <>
+            <div className="w-full md:w-64">
+              <SearchBar
+                compact
+                value={search}
+                onChange={setSearch}
+                placeholder={t('careersSearch')}
+              />
+            </div>
+            <FilterSelect
+              className="flex-1 md:flex-none"
+              label={t('jobType')}
+              value={typeFilter}
+              onChange={setTypeFilter}
+              options={typeOptions}
+            />
+          </>
+        }
+        rowActions={(p) => actions(p, 'table')}
+        mobileRow={(p) => (
+          <PostingMobileRow
+            posting={p}
+            status={
+              can.edit ? (
+                <StatusSelect
+                  label={`${t('status')}: ${p.title}`}
+                  value={p.status}
+                  options={statusOptions}
+                  onChange={(value) => {
+                    const next = POSTING_STATUSES.find((s) => s === value)
+                    if (next && next !== p.status) changeStatus(p, next)
+                  }}
+                />
+              ) : (
+                <StatusChip tone={POSTING_STATUS[p.status].tone}>
+                  {t(POSTING_STATUS[p.status].label)}
+                </StatusChip>
+              )
+            }
+          />
         )}
-      </div>
-
-      {/* Search + Status tabs */}
-      <div className="mb-6 space-y-4">
-        <div className="w-full md:w-72">
-          <SearchBar value={search} onChange={setSearch} placeholder={t('searchPostings')} />
-        </div>
-        <div className="flex gap-2 overflow-x-auto pb-1">
-          {(['', ...POSTING_STATUSES] as const).map((s) => {
-            const isActive = statusFilter === s
-            const label = s === '' ? t('all') : t(`posting_${s}` as keyof typeof t)
-            return (
-              <button
-                key={s}
-                onClick={() => setStatusFilter(s)}
-                className={`shrink-0 px-4 py-2 rounded-xl text-sm font-semibold border transition-all ${
-                  isActive
-                    ? s === ''
-                      ? 'bg-gray-900 dark:bg-gray-100 text-white dark:text-gray-900 border-gray-900 dark:border-gray-100'
-                      : (STATUS_TAB_STYLES[s] || '') + ' border-current'
-                    : 'bg-white dark:bg-gray-800 text-gray-500 dark:text-gray-400 border-gray-200 dark:border-gray-700 hover:border-gray-300 dark:hover:border-gray-600'
-                }`}
-              >
-                {label}
-              </button>
-            )
-          })}
-        </div>
-      </div>
-
-      {/* Grid */}
-      <div
-        className={`transition-opacity duration-200 ${isFetching && !isLoading ? 'opacity-60 pointer-events-none' : 'opacity-100'}`}
-      >
-        {isLoading ? (
-          <div className="grid md:grid-cols-2 lg:grid-cols-3 gap-5">
-            {Array.from({ length: LIMIT }).map((_, i) => (
-              <AnnouncementCardSkeleton key={i} />
-            ))}
-          </div>
-        ) : postingsList.length === 0 ? (
+        mobileActions={(p) => actions(p, 'menu')}
+        emptyState={
           <EmptyState
             icon={Briefcase}
             title={t('noPostings')}
-            subtitle={can.create ? t('addFirstPosting') : undefined}
+            subtitle={
+              search
+                ? t('noResultsFor', { q: search })
+                : statusFilter || typeFilter
+                  ? ''
+                  : can.create
+                    ? t('addFirstPosting')
+                    : ''
+            }
           />
-        ) : (
-          <div className="grid md:grid-cols-2 lg:grid-cols-3 gap-5">
-            {postingsList.map((posting) => (
-              <JobPostingCard
-                key={posting.id}
-                posting={posting}
-                onEdit={can.edit ? () => openEdit(posting) : undefined}
-                onDelete={can.delete ? () => deleteMutation.mutate(posting.id) : undefined}
-              />
-            ))}
-          </div>
-        )}
-      </div>
+        }
+        fetchAll={fetchAll}
+        exportName="job-postings"
+        onBulkDelete={can.delete ? (ids) => remove.mutate(ids) : undefined}
+        bulkActions={
+          can.edit
+            ? ({ getIds, clear }) => (
+                <BulkMenu
+                  icon={RefreshCw}
+                  label={t('tableChangeStatus')}
+                  options={statusOptions}
+                  onSelect={async (value) => {
+                    const status = POSTING_STATUSES.find((s) => s === value)
+                    if (!status) return
+                    const ids = await getIds()
+                    clear()
+                    setStatus({ ids, status })
+                  }}
+                />
+              )
+            : undefined
+        }
+      />
 
-      {/* Pagination */}
-      {meta && meta.totalPages > 1 && (
-        <div className="mt-8">
-          <Pagination
-            page={page}
-            totalPages={meta.totalPages}
-            total={meta.total}
-            limit={LIMIT}
-            onPageChange={setPage}
-          />
-        </div>
-      )}
-
-      <JobPostingModal show={modalOpen} onClose={closeModal} posting={editing} />
+      <DeleteDialog
+        show={!!deleting}
+        itemName={deleting?.title}
+        onConfirm={() => {
+          const id = deleting?.id
+          setDeleting(null)
+          if (id) remove.mutate([id])
+        }}
+        onCancel={() => setDeleting(null)}
+      />
     </div>
   )
 }

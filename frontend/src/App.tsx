@@ -134,9 +134,19 @@ const IncidentFormPage = lazy(() =>
 const CareersPage = lazy(() =>
   import('@/pages/careers/CareersPage').then((m) => ({ default: m.CareersPage }))
 )
+const JobPostingFormPage = lazy(() =>
+  import('@/pages/careers-form/JobPostingFormPage').then((m) => ({
+    default: m.JobPostingFormPage,
+  }))
+)
 const JobApplicationsPage = lazy(() =>
-  import('@/pages/careers/JobApplicationsPage').then((m) => ({
+  import('@/pages/job-applications/JobApplicationsPage').then((m) => ({
     default: m.JobApplicationsPage,
+  }))
+)
+const JobApplicationFormPage = lazy(() =>
+  import('@/pages/job-application-form/JobApplicationFormPage').then((m) => ({
+    default: m.JobApplicationFormPage,
   }))
 )
 const PermissionsPage = lazy(() =>
@@ -470,8 +480,26 @@ export default function App() {
                 />
                 <Route path="careers" element={adminPage(<CareersPage />, { module: 'careers' })} />
                 <Route
+                  path="careers/new"
+                  element={adminPage(<JobPostingFormPage />, {
+                    module: 'careers',
+                    action: 'create',
+                  })}
+                />
+                <Route
+                  path="careers/:id/edit"
+                  element={adminPage(<JobPostingFormPage />, { module: 'careers', action: 'edit' })}
+                />
+                <Route
                   path="careers/applications"
                   element={adminPage(<JobApplicationsPage />, { module: 'careers' })}
+                />
+                <Route
+                  path="careers/applications/:id/edit"
+                  element={adminPage(<JobApplicationFormPage />, {
+                    module: 'careers',
+                    action: 'edit',
+                  })}
                 />
                 <Route path="settings" element={adminPage(<SettingsPage />, {})} />
                 <Route path="permissions" element={adminPage(<PermissionsPage />, SUPERADMIN)} />

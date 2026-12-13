@@ -129,8 +129,34 @@ export const attendanceApi = {
     id: string,
     params?: { from?: string; to?: string; page?: number; limit?: number }
   ) => api.get(`/attendance/student/${id}`, { params }).then((r) => r.data),
+  /** The register: each active child with their mark for the day, or null */
+  getSheet: (params: {
+    date: string
+    class_id?: string
+    /** A saved status, or unmarked */
+    status?: string
+    search?: string
+    sort?: string
+    order?: 'asc' | 'desc'
+    page?: number
+    limit?: number
+  }) =>
+    api.get('/attendance/sheet', { params }).then(
+      (r) =>
+        r.data as PaginatedResponse<{
+          student: {
+            id: string
+            full_name: string
+            class_name: string | null
+            photo_url?: string | null
+          }
+          record: import('@/types').AttendanceRecord | null
+        }>
+    ),
   mark: (data: unknown) => api.post('/attendance', data).then((r) => r.data),
-  bulkMark: (records: unknown[]) => api.post('/attendance/bulk', records).then((r) => r.data),
+  /** Saves up to 100 marks; a mark without notes keeps the saved note */
+  bulkMark: (records: import('@/types').AttendanceMark[]) =>
+    api.post('/attendance/bulk', records).then((r) => r.data as { updated: number }),
   getSummary: (month?: number, year?: number) =>
     api.get('/attendance/stats/summary', { params: { month, year } }).then((r) => r.data),
   getTrend: (months?: number) =>
@@ -384,8 +410,39 @@ export const testimonialsApi = {
 }
 
 export const dailyReportsApi = {
-  getByDate: (params: { date: string; class_id?: string; page?: number; limit?: number }) =>
-    api.get('/daily-reports', { params }).then((r) => r.data),
+  /** The day sheet: each active child with their report for the day, or null */
+  getByDate: (params: {
+    date: string
+    class_id?: string
+    filled?: string
+    search?: string
+    sort?: string
+    order?: 'asc' | 'desc'
+    page?: number
+    limit?: number
+  }) =>
+    api.get('/daily-reports', { params }).then(
+      (r) =>
+        r.data as PaginatedResponse<{
+          student: {
+            id: string
+            full_name: string
+            class_name: string | null
+            photo_url?: string | null
+          }
+          report: import('@/types').DailyReport | null
+        }>
+    ),
+  /** Saves up to 100 children's edits for one day; fields left out keep their saved values */
+  bulkUpsert: (date: string, reports: ({ student_id: string } & Record<string, unknown>)[]) =>
+    api
+      .post('/daily-reports/bulk-upsert', { date, reports })
+      .then((r) => r.data as { updated: number }),
+  /** Clears the reports of up to 100 children for one day */
+  bulkDelete: (date: string, studentIds: string[]) =>
+    api
+      .post('/daily-reports/bulk-delete', { date, student_ids: studentIds })
+      .then((r) => r.data as { updated: number }),
   upsert: (studentId: string, date: string, data: Record<string, unknown>) =>
     api
       .put(`/daily-reports/${studentId}/${date}`, data)
@@ -659,14 +716,32 @@ export const careersApi = {
   }) => publicApi.post('/public/careers', data).then((r) => r.data),
 
   // Admin — Postings
-  getPostings: (params: { page?: number; limit?: number; search?: string; status?: string } = {}) =>
+  getPostings: (
+    params: {
+      page?: number
+      limit?: number
+      search?: string
+      status?: string
+      type?: string
+      sort?: string
+      order?: 'asc' | 'desc'
+    } = {}
+  ) =>
     api
       .get('/careers/postings', { params })
       .then((r) => r.data as PaginatedResponse<import('@/types').JobPosting>),
+  getPosting: (id: string) =>
+    api.get(`/careers/postings/${id}`).then((r) => r.data as import('@/types').JobPosting),
   createPosting: (data: unknown) => api.post('/careers/postings', data).then((r) => r.data),
   updatePosting: (id: string, data: unknown) =>
     api.put(`/careers/postings/${id}`, data).then((r) => r.data),
   deletePosting: (id: string) => api.delete(`/careers/postings/${id}`).then((r) => r.data),
+  bulkDeletePostings: (ids: string[]) =>
+    api.post('/careers/postings/bulk-delete', { ids }).then((r) => r.data as { updated: number }),
+  bulkPostingStatus: (ids: string[], status: import('@/types').JobPostingStatus) =>
+    api
+      .post('/careers/postings/bulk-status', { ids, status })
+      .then((r) => r.data as { updated: number }),
 
   // Admin — Applications
   getApplications: (
@@ -676,6 +751,8 @@ export const careersApi = {
       search?: string
       status?: string
       posting_id?: string
+      sort?: string
+      order?: 'asc' | 'desc'
     } = {}
   ) =>
     api
@@ -683,9 +760,21 @@ export const careersApi = {
       .then((r) => r.data as PaginatedResponse<import('@/types').JobApplication>),
   getApplication: (id: string) =>
     api.get(`/careers/applications/${id}`).then((r) => r.data as import('@/types').JobApplication),
+  updateApplication: (id: string, data: unknown) =>
+    api
+      .put(`/careers/applications/${id}`, data)
+      .then((r) => r.data as import('@/types').JobApplication),
   updateApplicationStatus: (id: string, status: string) =>
     api.put(`/careers/applications/${id}/status`, { status }).then((r) => r.data),
   deleteApplication: (id: string) => api.delete(`/careers/applications/${id}`).then((r) => r.data),
+  bulkDeleteApplications: (ids: string[]) =>
+    api
+      .post('/careers/applications/bulk-delete', { ids })
+      .then((r) => r.data as { updated: number }),
+  bulkApplicationStatus: (ids: string[], status: import('@/types').ApplicationStatus) =>
+    api
+      .post('/careers/applications/bulk-status', { ids, status })
+      .then((r) => r.data as { updated: number }),
 }
 
 export const medicalProfilesApi = {

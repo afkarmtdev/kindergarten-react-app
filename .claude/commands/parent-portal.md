@@ -13,7 +13,7 @@ TRIGGER when: user mentions parent portal, portal login, daily activity report, 
 - **Sessions:** `parent_sessions` table stores `token_hash` (SHA-256 of JWT) + `parent_id` + optional `device_id`/`device_label`. Every portal request checks this table — allows instant revocation by deleting the row.
 - **Data isolation:** All `/api/portal/*` routes use `parentChildIds` array from middleware. Portal routes accept `?student_id` param but validate it's in the parent's linked children.
 - **No Supabase Auth for parents** — service role client used for session lookup; parents are NOT Supabase Auth users.
-- **Daily report UI:** Inline table (one row per student), not per-student modal. Same pattern as AttendancePage.
+- **Daily report UI:** the admin day sheet; how it works now is in the `/daily-reports` skill (the Phase 2 notes below are the original build plan).
 - **Report card:** Editable + printable on the same page. Auto-save on textarea blur. PDF download via `@react-pdf/renderer`.
 - **Audit trail:** All CRUD uses `auditCreate`/`auditUpdate`/`auditDelete` from `lib/audit.ts`. Soft-delete on parents, parent_students. Hard delete on parent_sessions (ephemeral).
 

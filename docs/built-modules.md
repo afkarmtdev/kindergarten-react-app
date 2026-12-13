@@ -70,12 +70,33 @@ Public enrollment enquiry form on the landing page + admin ticket system.
 - WhatsApp deep link on each row for quick parent follow-up
 - DB: `inquiries` table has `status TEXT DEFAULT 'new'` with CHECK constraint
 
+## Careers
+
+Job postings listed on the website's careers band, and the applications sent through it. Full details in the `/careers` skill.
+
+- Backend: `careers.ts` (public: published postings, application POST) + `careersAdmin.ts` (postings and applications: lists with sort and filters, one, edit, bulk status and bulk delete)
+- Frontend: `pages/careers/CareersPage.tsx` (shared DataTable, status tabs, type filter, inline and bulk status, export, bulk delete) + `pages/careers-form/JobPostingFormPage.tsx` (entry page with a pay mode: Hidden, Fixed or Range) + `pages/job-applications/JobApplicationsPage.tsx` (shared DataTable, posting filter, resume links) + `pages/job-application-form/JobApplicationFormPage.tsx` (edit only)
+- Resumes: private `resumes` bucket, signed links for a page of rows in one call
+- Only `published` postings reach the website, in display order then newest first
+- DB: `job_postings`, `job_applications` (migration `20260319200000_careers.sql`)
+
+## Attendance
+
+One mark a child a day (present, absent, late, excused, optional note).
+
+Full details in the `/attendance` skill.
+
+- Backend: `attendance.ts` — the register (`GET /sheet`: active children with their mark, status tabs incl. not marked, search), validated bulk save that keeps a note left out and stamps `recorded_by` from the session, by-date and by-student reads, stats RPCs; pure logic in `lib/attendance.ts`
+- Frontend: `pages/attendance/AttendancePage.tsx` — shared DataTable register, day stepper on the local date, one Save for every pending mark, Mark the rest present across pages, bulk Mark as, phone cards, CSV export and Print; Realtime refetches when another teacher saves
+
 ## Daily Reports
 
 Per-student daily activity tracking (meals, nap, toilet, mood, notes).
 
-- Backend: `dailyReports.ts` — GET by date+class, PUT upsert, DELETE soft-delete
-- Frontend: `DailyReportsPage.tsx` — inline table with `MoodPicker`, date picker, class filter, "Save All"
+Full details in the `/daily-reports` skill.
+
+- Backend: `dailyReports.ts` — the day sheet (active children with their report, filled tabs, search), bulk upsert that merges with the live report, bulk clear, single PUT and DELETE
+- Frontend: `pages/daily-reports/DailyReportsPage.tsx` — shared DataTable whose cells are the controls, day stepper on the local date, one Save for every pending row, bulk Set mood / Set meals / Clear, phone cards
 
 ## Portfolio
 

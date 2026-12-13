@@ -3,34 +3,21 @@ import { X, Printer } from 'lucide-react'
 import { format } from 'date-fns'
 import { useT } from '@/hooks/useT'
 import { useSchoolInfo } from '@/hooks/useSchoolInfo'
-import type { Student, AttendanceRecord } from '@/types'
-import type { Status } from '../constants'
+import { STATUSES, type SheetRow } from '../attendanceMeta'
 
 interface Props {
-  students: Student[]
-  records: AttendanceRecord[]
+  /** The register as filtered on screen, every page, saved marks only */
+  rows: SheetRow[]
   selectedDate: string
-  classFilter: string
+  /** Shown under the date when one class is picked */
+  className: string
   onClose: () => void
 }
 
-const STATUSES: Status[] = ['present', 'absent', 'late', 'excused']
-
-export function AttendancePrintView({
-  students,
-  records,
-  selectedDate,
-  classFilter,
-  onClose,
-}: Props) {
+export function AttendancePrintView({ rows, selectedDate, className, onClose }: Props) {
   const t = useT()
   const { schoolName, address, logoUrl } = useSchoolInfo()
   const [mode, setMode] = useState<'blank' | 'filled'>('filled')
-
-  const recordMap = new Map(records.map((r) => [r.student_id, r.status as Status]))
-
-  const filtered = classFilter ? students.filter((s) => s.class_name === classFilter) : students
-  const sorted = [...filtered].sort((a, b) => a.full_name.localeCompare(b.full_name))
 
   const dateStr = format(new Date(selectedDate + 'T00:00:00'), 'EEEE, MMMM d, yyyy')
 
@@ -118,7 +105,7 @@ export function AttendancePrintView({
                   {t('printAttendanceTitle')}
                 </p>
                 <p className="text-sm text-gray-600 mt-0.5">{dateStr}</p>
-                {classFilter && <p className="text-sm text-gray-500 mt-0.5">{classFilter}</p>}
+                {className && <p className="text-sm text-gray-500 mt-0.5">{className}</p>}
                 <div className="border-b-2 border-gray-900 mt-3 mb-1" />
                 <div className="border-b border-gray-400" />
               </div>
@@ -151,8 +138,8 @@ export function AttendancePrintView({
                   </tr>
                 </thead>
                 <tbody>
-                  {sorted.map((student, i) => {
-                    const status = recordMap.get(student.id) ?? null
+                  {rows.map(({ student, record }, i) => {
+                    const status = record?.status ?? null
                     return (
                       <tr key={student.id}>
                         <td className="border border-gray-300 px-2 py-1.5 text-gray-600 text-center">
@@ -161,7 +148,7 @@ export function AttendancePrintView({
                         <td className="border border-gray-300 px-2 py-1.5 text-gray-900 font-medium">
                           {student.full_name}
                         </td>
-                        {STATUSES.map((s) => (
+                        {STATUSES.map(({ value: s }) => (
                           <td key={s} className="border border-gray-300 px-2 py-1.5 text-center">
                             {mode === 'blank' ? (
                               <span className="inline-block w-4 h-4 border border-gray-400 rounded-sm" />
@@ -171,9 +158,7 @@ export function AttendancePrintView({
                           </td>
                         ))}
                         <td className="border border-gray-300 px-2 py-1.5 text-gray-500 text-xs">
-                          {mode === 'filled'
-                            ? (records.find((r) => r.student_id === student.id)?.notes ?? '')
-                            : ''}
+                          {mode === 'filled' ? (record?.notes ?? '') : ''}
                         </td>
                       </tr>
                     )
@@ -188,7 +173,7 @@ export function AttendancePrintView({
               <div className="flex justify-between text-xs text-gray-400 mt-6 pt-3 border-t border-dashed border-gray-300">
                 <span>{schoolName}</span>
                 <span>
-                  {t('showing')} {sorted.length} {t('students').toLowerCase()}
+                  {t('showing')} {rows.length} {t('students').toLowerCase()}
                 </span>
               </div>
             </div>

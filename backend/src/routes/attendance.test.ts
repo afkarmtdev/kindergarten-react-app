@@ -1,4 +1,5 @@
 import { describe, test, expect, beforeEach, mock } from 'bun:test'
+import { Hono } from 'hono'
 import {
   mockSupabase,
   setMockResponse,
@@ -10,22 +11,71 @@ mock.module('../db/supabase', () => ({ supabase: mockSupabase }))
 
 import attendance from './attendance'
 
+const app = new Hono()
+app.use('*', async (c, next) => {
+  c.set('user' as never, { id: 'user-1', email: 'teacher@example.com' })
+  await next()
+})
+app.route('/api/attendance', attendance)
+
+const STUDENT_ID = '00000000-0000-0000-0000-000000000001'
+const OTHER_ID = '00000000-0000-0000-0000-000000000002'
+const CLASS_ID = '00000000-0000-0000-0000-000000000003'
+const DATE = '2025-03-01'
+
+const mockStudent = {
+  id: STUDENT_ID,
+  full_name: 'Ali Hassan',
+  classrooms: { name: 'Rose' },
+  photo_url: null,
+}
+
+function post(path: string, body: unknown) {
+  return app.request(`/api/attendance${path}`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify(body),
+  })
+}
+
+/** Records the arguments of every call to one query method on a table */
+async function capture(method: string, run: () => unknown, table = 'attendance') {
+  const calls: unknown[][] = []
+  const originalFrom = mockSupabase.from
+  mockSupabase.from = (name: string) => {
+    const chain = originalFrom(name)
+    if (name === table) {
+      chain[method] = (...args: unknown[]) => {
+        calls.push(args)
+        return chain
+      }
+    }
+    return chain
+  }
+  try {
+    await run()
+  } finally {
+    mockSupabase.from = originalFrom
+  }
+  return calls
+}
+
 beforeEach(() => clearMockResponses())
 
-// ── GET /date/:date — Attendance by date ─────────────────────────────────────
+// ── GET /date/:date: attendance by date ─────────────────────────────────────
 
-describe('GET /date/:date — attendance by date', () => {
+describe('GET /date/:date: attendance by date', () => {
   test('returns paginated attendance records', async () => {
     setMockResponse('attendance', {
       data: [
-        { id: '1', student_id: 's1', date: '2025-03-01', status: 'present' },
-        { id: '2', student_id: 's2', date: '2025-03-01', status: 'absent' },
+        { id: '1', student_id: STUDENT_ID, date: DATE, status: 'present' },
+        { id: '2', student_id: OTHER_ID, date: DATE, status: 'absent' },
       ],
       error: null,
       count: 2,
     })
 
-    const res = await attendance.request('/date/2025-03-01?page=1&limit=20')
+    const res = await attendance.request(`/date/${DATE}?page=1&limit=20`)
     expect(res.status).toBe(200)
 
     const json = await res.json()
@@ -39,182 +89,348 @@ describe('GET /date/:date — attendance by date', () => {
     const res = await attendance.request('/date/2025-12-25')
     const json = await res.json()
     expect(json.data).toEqual([])
-    expect(json.meta.total).toBe(0)
+    expect(json.meta).toEqual({ total: 0, page: 1, limit: 20, totalPages: 0 })
   })
 
   test('returns 500 on database error', async () => {
-    setMockResponse('attendance', {
-      data: null,
-      error: { message: 'query failed' },
-    })
+    setMockResponse('attendance', { data: null, error: { message: 'query failed' } })
 
-    const res = await attendance.request('/date/2025-03-01')
+    const res = await attendance.request(`/date/${DATE}`)
     expect(res.status).toBe(500)
+    expect((await res.json()).error).toBe('Failed to fetch attendance')
   })
-})
 
-// ── Pagination behaviour (default 20, max 1000) ─────────────────────────────
-
-describe('GET /date/:date — pagination', () => {
-  test('defaults to page 1, limit 20', async () => {
-    setMockResponse('attendance', { data: [], error: null, count: 0 })
-
-    const res = await attendance.request('/date/2025-03-01')
-    const json = await res.json()
-    expect(json.meta.page).toBe(1)
-    expect(json.meta.limit).toBe(20)
+  test('rejects a date that is not YYYY-MM-DD', async () => {
+    const res = await attendance.request('/date/today')
+    expect(res.status).toBe(400)
   })
 
   test('custom page and limit reflected in meta', async () => {
     setMockResponse('attendance', { data: [], error: null, count: 200 })
 
-    const res = await attendance.request('/date/2025-03-01?page=3&limit=50')
+    const res = await attendance.request(`/date/${DATE}?page=3&limit=50`)
     const json = await res.json()
     expect(json.meta).toEqual({ total: 200, page: 3, limit: 50, totalPages: 4 })
   })
 
-  test('allows high limit up to 1000', async () => {
+  test('allows a limit up to 1000, not above', async () => {
     setMockResponse('attendance', { data: [], error: null, count: 500 })
-
-    const res = await attendance.request('/date/2025-03-01?limit=999')
-    expect(res.status).toBe(200)
-
-    const json = await res.json()
-    expect(json.meta.limit).toBe(999)
-  })
-
-  test('rejects limit above max (1000)', async () => {
-    const res = await attendance.request('/date/2025-03-01?limit=1001')
-    expect(res.status).toBe(400)
+    expect((await attendance.request(`/date/${DATE}?limit=999`)).status).toBe(200)
+    expect((await attendance.request(`/date/${DATE}?limit=1001`)).status).toBe(400)
   })
 
   test('rejects page < 1', async () => {
-    const res = await attendance.request('/date/2025-03-01?page=0')
+    const res = await attendance.request(`/date/${DATE}?page=0`)
     expect(res.status).toBe(400)
+  })
+
+  test('filters by status; an empty status is no filter; an unknown one is a 400', async () => {
+    setMockResponse('attendance', { data: [], error: null, count: 0 })
+    const eqs = await capture('eq', () => attendance.request(`/date/${DATE}?status=absent`))
+    expect(eqs).toContainEqual(['status', 'absent'])
+    expect((await attendance.request(`/date/${DATE}?status=`)).status).toBe(200)
+    expect((await attendance.request(`/date/${DATE}?status=unknown`)).status).toBe(400)
   })
 })
 
-// ── GET /student/:studentId — Attendance by student ──────────────────────────
+// ── GET /student/:studentId: attendance by student ──────────────────────────
 
-describe('GET /student/:studentId — attendance by student', () => {
+describe('GET /student/:studentId: attendance by student', () => {
   test('returns paginated history for student', async () => {
     setMockResponse('attendance', {
       data: [
-        { id: '1', date: '2025-03-01', status: 'present' },
+        { id: '1', date: DATE, status: 'present' },
         { id: '2', date: '2025-02-28', status: 'late' },
       ],
       error: null,
       count: 15,
     })
 
-    const res = await attendance.request('/student/abc-123?page=1&limit=10')
+    const res = await attendance.request(`/student/${STUDENT_ID}?page=1&limit=10`)
     expect(res.status).toBe(200)
 
     const json = await res.json()
     expect(json.data).toHaveLength(2)
-    expect(json.meta.total).toBe(15)
-    expect(json.meta.totalPages).toBe(2) // 15 records, 10 per page
-  })
-})
-
-// ── POST / — Mark attendance ─────────────────────────────────────────────────
-
-describe('POST / — mark attendance', () => {
-  test('creates attendance with 201', async () => {
-    setMockResponse('attendance', {
-      data: {
-        id: 'new-1',
-        student_id: '550e8400-e29b-41d4-a716-446655440000',
-        date: '2025-03-01',
-        status: 'present',
-      },
-      error: null,
-    })
-
-    const res = await attendance.request('/', {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({
-        student_id: '550e8400-e29b-41d4-a716-446655440000',
-        date: '2025-03-01',
-        status: 'present',
-        recorded_by: 'admin-1',
-      }),
-    })
-
-    expect(res.status).toBe(201)
+    expect(json.meta).toEqual({ total: 15, page: 1, limit: 10, totalPages: 2 })
   })
 
-  test('rejects invalid status', async () => {
-    const res = await attendance.request('/', {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({
-        student_id: '550e8400-e29b-41d4-a716-446655440000',
-        date: '2025-03-01',
-        status: 'sleeping',
-        recorded_by: 'admin-1',
-      }),
-    })
+  test('applies the from and to dates', async () => {
+    setMockResponse('attendance', { data: [], error: null, count: 0 })
+    const gtes = await capture('gte', () =>
+      attendance.request(`/student/${STUDENT_ID}?from=2025-03-10&to=2025-03-15`)
+    )
+    expect(gtes).toEqual([['date', '2025-03-10']])
+    const ltes = await capture('lte', () =>
+      attendance.request(`/student/${STUDENT_ID}?from=2025-03-10&to=2025-03-15`)
+    )
+    expect(ltes).toEqual([['date', '2025-03-15']])
+  })
 
+  test('defaults to page 1, limit 20', async () => {
+    setMockResponse('attendance', { data: [], error: null, count: 0 })
+    const res = await attendance.request(`/student/${STUDENT_ID}`)
+    expect((await res.json()).meta).toEqual({ total: 0, page: 1, limit: 20, totalPages: 0 })
+  })
+
+  test('rejects a student id that is not a UUID', async () => {
+    const res = await attendance.request('/student/abc-123')
     expect(res.status).toBe(400)
   })
 
-  test('rejects non-UUID student_id', async () => {
-    const res = await attendance.request('/', {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({
-        student_id: 'not-a-uuid',
-        date: '2025-03-01',
-        status: 'present',
-        recorded_by: 'admin-1',
-      }),
-    })
-
-    expect(res.status).toBe(400)
-  })
-})
-
-// ── POST /bulk — Bulk attendance ─────────────────────────────────────────────
-
-describe('POST /bulk — bulk attendance', () => {
-  test('upserts records and returns 201', async () => {
-    setMockResponse('attendance', {
-      data: [
-        { id: '1', student_id: 's1', status: 'present' },
-        { id: '2', student_id: 's2', status: 'absent' },
-      ],
-      error: null,
-    })
-
-    const res = await attendance.request('/bulk', {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify([
-        { student_id: 's1', date: '2025-03-01', status: 'present', recorded_by: 'admin' },
-        { student_id: 's2', date: '2025-03-01', status: 'absent', recorded_by: 'admin' },
-      ]),
-    })
-
-    expect(res.status).toBe(201)
-    const json = await res.json()
-    expect(json).toHaveLength(2)
+  test('rejects a bad date, a limit above 100 and page 0', async () => {
+    expect((await attendance.request(`/student/${STUDENT_ID}?from=March`)).status).toBe(400)
+    expect((await attendance.request(`/student/${STUDENT_ID}?limit=101`)).status).toBe(400)
+    expect((await attendance.request(`/student/${STUDENT_ID}?page=0`)).status).toBe(400)
   })
 
   test('returns 500 on database error', async () => {
-    setMockResponse('attendance', {
-      data: null,
-      error: { message: 'upsert failed' },
-    })
-
-    const res = await attendance.request('/bulk', {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify([]),
-    })
-
+    setMockResponse('attendance', { data: null, error: { message: 'boom' } })
+    const res = await attendance.request(`/student/${STUDENT_ID}`)
     expect(res.status).toBe(500)
+    expect((await res.json()).error).toBe('Failed to fetch attendance')
+  })
+})
+
+// ── POST /: mark one child ──────────────────────────────────────────────────
+
+describe('POST /: mark one child', () => {
+  test('creates attendance with 201', async () => {
+    setMockResponse('attendance', {
+      data: [{ id: 'new-1', student_id: STUDENT_ID, date: DATE, status: 'present' }],
+      error: null,
+    })
+
+    const res = await post('', { student_id: STUDENT_ID, date: DATE, status: 'present' })
+    expect(res.status).toBe(201)
+    expect((await res.json()).id).toBe('new-1')
+  })
+
+  test('keeps a note', async () => {
+    setMockResponse('attendance', { data: [{ id: 'new-1' }], error: null })
+    const upserts = await capture('upsert', () =>
+      post('', { student_id: STUDENT_ID, date: DATE, status: 'excused', notes: 'Doctor' })
+    )
+    const [rows] = upserts[0] as [Record<string, unknown>[]]
+    expect(rows[0]).toMatchObject({ status: 'excused', notes: 'Doctor' })
+  })
+
+  test('recorded_by is the signed-in staff member, not what the client sends', async () => {
+    setMockResponse('attendance', { data: [{ id: 'new-1' }], error: null })
+    const upserts = await capture('upsert', () =>
+      post('', { student_id: STUDENT_ID, date: DATE, status: 'present', recorded_by: 'someone' })
+    )
+    const [rows, options] = upserts[0] as [Record<string, unknown>[], unknown]
+    expect(rows[0].recorded_by).toBe('teacher@example.com')
+    expect(rows[0].created_by).toBe('user-1')
+    expect(rows[0].modified_by).toBe('user-1')
+    expect(options).toEqual({ onConflict: 'student_id,date' })
+  })
+
+  test('rejects an invalid status, a non-UUID student and a bad date', async () => {
+    const base = { student_id: STUDENT_ID, date: DATE, status: 'present' }
+    expect((await post('', { ...base, status: 'sleeping' })).status).toBe(400)
+    expect((await post('', { ...base, student_id: 'not-a-uuid' })).status).toBe(400)
+    expect((await post('', { ...base, date: '1/3/2025' })).status).toBe(400)
+  })
+
+  test('rejects a note over 500 characters', async () => {
+    const res = await post('', {
+      student_id: STUDENT_ID,
+      date: DATE,
+      status: 'late',
+      notes: 'x'.repeat(501),
+    })
+    expect(res.status).toBe(400)
+  })
+
+  test('returns a generic 500 on error', async () => {
+    setMockResponse('attendance', { data: null, error: { message: 'relation does not exist' } })
+    const res = await post('', { student_id: STUDENT_ID, date: DATE, status: 'present' })
+    expect(res.status).toBe(500)
+    expect((await res.json()).error).toBe('Failed to save attendance')
+  })
+})
+
+// ── POST /bulk: save the register ───────────────────────────────────────────
+
+describe('POST /bulk: save the register', () => {
+  const marks = [
+    { student_id: STUDENT_ID, date: DATE, status: 'present' },
+    { student_id: OTHER_ID, date: DATE, status: 'absent', notes: 'Fever' },
+  ]
+
+  test('saves every row and reports the count', async () => {
+    setMockResponse('attendance', {
+      data: marks.map((m, i) => ({ id: String(i + 1), ...m })),
+      error: null,
+    })
+    const res = await post('/bulk', marks)
+    expect(res.status).toBe(200)
+    expect(await res.json()).toEqual({ updated: 2 })
+  })
+
+  test('accepts all four statuses in one batch', async () => {
+    setMockResponse('attendance', { data: [], error: null })
+    const ids = [STUDENT_ID, OTHER_ID, CLASS_ID, '00000000-0000-0000-0000-000000000004']
+    const statuses = ['present', 'absent', 'late', 'excused']
+    const res = await post(
+      '/bulk',
+      ids.map((student_id, i) => ({ student_id, date: DATE, status: statuses[i] }))
+    )
+    expect(res.status).toBe(200)
+  })
+
+  test('a mark without a note keeps the saved note', async () => {
+    setMockResponse('attendance', {
+      data: [{ student_id: STUDENT_ID, date: DATE, notes: 'Picked up early' }],
+      error: null,
+    })
+    const upserts = await capture('upsert', () => post('/bulk', marks))
+    const [rows] = upserts[0] as [Record<string, unknown>[]]
+    expect(rows[0]).toMatchObject({ student_id: STUDENT_ID, notes: 'Picked up early' })
+    expect(rows[1]).toMatchObject({ student_id: OTHER_ID, notes: 'Fever' })
+  })
+
+  test('an empty note clears it, and no live read is needed', async () => {
+    setMockResponse('attendance', { data: [], error: null })
+    const run = () =>
+      post('/bulk', [{ student_id: STUDENT_ID, date: DATE, status: 'present', notes: '' }])
+    const upserts = await capture('upsert', run)
+    const [rows] = upserts[0] as [Record<string, unknown>[]]
+    expect(rows[0].notes).toBeNull()
+    expect(await capture('in', run)).toEqual([])
+  })
+
+  test('revives a mark and stamps the session', async () => {
+    setMockResponse('attendance', { data: [], error: null })
+    const upserts = await capture('upsert', () => post('/bulk', marks))
+    const [rows] = upserts[0] as [Record<string, unknown>[]]
+    expect(rows[0]).toMatchObject({
+      deleted_at: null,
+      deleted_by: null,
+      recorded_by: 'teacher@example.com',
+      created_by: 'user-1',
+    })
+  })
+
+  test('strips HTML from notes', async () => {
+    setMockResponse('attendance', { data: [], error: null })
+    const upserts = await capture('upsert', () =>
+      post('/bulk', [{ student_id: STUDENT_ID, date: DATE, status: 'late', notes: '<b>Bus</b>' }])
+    )
+    const [rows] = upserts[0] as [Record<string, unknown>[]]
+    expect(rows[0].notes).toBe('Bus')
+  })
+
+  test('rejects an empty list, more than 100 rows and the same child twice a day', async () => {
+    expect((await post('/bulk', [])).status).toBe(400)
+    expect(
+      (
+        await post(
+          '/bulk',
+          Array.from({ length: 101 }, () => marks[0])
+        )
+      ).status
+    ).toBe(400)
+    expect((await post('/bulk', [marks[0], { ...marks[0], status: 'late' }])).status).toBe(400)
+  })
+
+  test('rejects non-UUID ids and bad statuses', async () => {
+    expect((await post('/bulk', [{ ...marks[0], student_id: 's1' }])).status).toBe(400)
+    expect((await post('/bulk', [{ ...marks[0], status: 'gone' }])).status).toBe(400)
+  })
+
+  test('returns a generic 500 on error', async () => {
+    setMockResponse('attendance', { data: null, error: { message: 'bulk upsert failed' } })
+    const res = await post('/bulk', marks)
+    expect(res.status).toBe(500)
+    expect((await res.json()).error).toBe('Failed to save attendance')
+  })
+})
+
+// ── GET /sheet: the register ────────────────────────────────────────────────
+
+describe('GET /sheet: the register', () => {
+  const sheet = (query = '') => app.request(`/api/attendance/sheet?date=${DATE}${query}`)
+
+  beforeEach(() => {
+    setMockResponse('students', { data: [], error: null, count: 0 })
+    setMockResponse('attendance', { data: [], error: null })
+  })
+
+  test('needs a YYYY-MM-DD date', async () => {
+    expect((await app.request('/api/attendance/sheet')).status).toBe(400)
+    expect((await app.request('/api/attendance/sheet?date=2025-3-1')).status).toBe(400)
+  })
+
+  test('rejects a bad status, class, limit and sort', async () => {
+    expect((await sheet('&status=gone')).status).toBe(400)
+    expect((await sheet('&class_id=rose')).status).toBe(400)
+    expect((await sheet('&limit=101')).status).toBe(400)
+    expect((await sheet('&sort=status')).status).toBe(400)
+  })
+
+  test('pairs each child with their mark, or null', async () => {
+    setMockResponse('students', {
+      data: [mockStudent, { ...mockStudent, id: OTHER_ID, classrooms: null }],
+      error: null,
+      count: 2,
+    })
+    setMockResponse('attendance', {
+      data: [{ id: 'a1', student_id: STUDENT_ID, date: DATE, status: 'late' }],
+      error: null,
+    })
+    const json = await (await sheet()).json()
+    expect(json.data[0].student).toEqual({
+      id: STUDENT_ID,
+      full_name: 'Ali Hassan',
+      class_name: 'Rose',
+      photo_url: null,
+    })
+    expect(json.data[0].record.status).toBe('late')
+    expect(json.data[1].student.class_name).toBeNull()
+    expect(json.data[1].record).toBeNull()
+    expect(json.meta).toEqual({ total: 2, page: 1, limit: 50, totalPages: 1 })
+  })
+
+  test('lists active children only, by name, in the class and matching the search', async () => {
+    setMockResponse('students', { data: [mockStudent], error: null, count: 1 })
+    const eqs = await capture('eq', () => sheet(`&class_id=${CLASS_ID}`), 'students')
+    expect(eqs).toContainEqual(['status', 'active'])
+    expect(eqs).toContainEqual(['class_id', CLASS_ID])
+    const orders = await capture('order', () => sheet(), 'students')
+    expect(orders[0]).toEqual(['full_name', { ascending: true }])
+    const ilikes = await capture('ilike', () => sheet('&search=ali'), 'students')
+    expect(ilikes[0]).toEqual(['full_name', '%ali%'])
+  })
+
+  test('a status keeps the children with that mark that day', async () => {
+    setMockResponse('attendance', { data: [{ student_id: STUDENT_ID }], error: null })
+    setMockResponse('students', { data: [mockStudent], error: null, count: 1 })
+    const eqs = await capture('eq', () => sheet('&status=absent'))
+    expect(eqs).toContainEqual(['status', 'absent'])
+    const ins = await capture('in', () => sheet('&status=absent'), 'students')
+    expect(ins[0]).toEqual(['id', [STUDENT_ID]])
+  })
+
+  test('a status no child has that day is an empty page', async () => {
+    setMockResponse('students', { data: [mockStudent], error: null, count: 1 })
+    const json = await (await sheet('&status=excused')).json()
+    expect(json.meta.total).toBe(0)
+    expect(json.data).toEqual([])
+  })
+
+  test('unmarked leaves out every child with a mark that day', async () => {
+    setMockResponse('attendance', { data: [{ student_id: STUDENT_ID }], error: null })
+    const nots = await capture('not', () => sheet('&status=unmarked'), 'students')
+    expect(nots[0]).toEqual(['id', 'in', `(${STUDENT_ID})`])
+  })
+
+  test('returns a generic 500 when a query fails', async () => {
+    setMockResponse('students', { data: null, error: { message: 'boom' } })
+    const res = await sheet()
+    expect(res.status).toBe(500)
+    expect((await res.json()).error).toBe('Failed to fetch attendance')
   })
 })
 
@@ -304,274 +520,5 @@ describe('GET /stats/summary — monthly summary', () => {
 
     const res = await attendance.request('/stats/summary?month=3&year=2025')
     expect(res.status).toBe(500)
-  })
-})
-
-// ── POST /bulk — bulk attendance ────────────────────────────────────────────
-
-describe('POST /bulk — bulk attendance', () => {
-  test('upserts multiple records and returns data', async () => {
-    const records = [
-      { student_id: 's1', date: '2025-03-14', status: 'present' },
-      { student_id: 's2', date: '2025-03-14', status: 'absent' },
-    ]
-
-    setMockResponse('attendance', {
-      data: records.map((r, i) => ({ id: String(i + 1), ...r })),
-      error: null,
-    })
-
-    const res = await attendance.request('/bulk', {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify(records),
-    })
-
-    expect(res.status).toBe(201)
-    const json = await res.json()
-    expect(json).toHaveLength(2)
-  })
-
-  test('handles empty array', async () => {
-    setMockResponse('attendance', { data: [], error: null })
-
-    const res = await attendance.request('/bulk', {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify([]),
-    })
-
-    expect(res.status).toBe(201)
-    const json = await res.json()
-    expect(json).toEqual([])
-  })
-
-  test('returns 500 on database error', async () => {
-    setMockResponse('attendance', {
-      data: null,
-      error: { message: 'bulk upsert failed' },
-    })
-
-    const res = await attendance.request('/bulk', {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify([{ student_id: 's1', date: '2025-03-14', status: 'present' }]),
-    })
-
-    expect(res.status).toBe(500)
-    const json = await res.json()
-    expect(json.error).toBe('Failed to save attendance')
-  })
-})
-
-// ── POST / with notes — attendance with optional notes field ─────────────────
-
-describe('POST / — attendance with notes', () => {
-  test('accepts attendance record with notes field', async () => {
-    setMockResponse('attendance', {
-      data: {
-        id: 'new-1',
-        student_id: '550e8400-e29b-41d4-a716-446655440000',
-        date: '2025-03-01',
-        status: 'excused',
-        notes: 'Doctor appointment',
-      },
-      error: null,
-    })
-
-    const res = await attendance.request('/', {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({
-        student_id: '550e8400-e29b-41d4-a716-446655440000',
-        date: '2025-03-01',
-        status: 'excused',
-        notes: 'Doctor appointment',
-        recorded_by: 'admin-1',
-      }),
-    })
-
-    expect(res.status).toBe(201)
-    const json = await res.json()
-    expect(json.notes).toBe('Doctor appointment')
-  })
-
-  test('accepts attendance record without notes field', async () => {
-    setMockResponse('attendance', {
-      data: {
-        id: 'new-2',
-        student_id: '550e8400-e29b-41d4-a716-446655440000',
-        date: '2025-03-02',
-        status: 'present',
-      },
-      error: null,
-    })
-
-    const res = await attendance.request('/', {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({
-        student_id: '550e8400-e29b-41d4-a716-446655440000',
-        date: '2025-03-02',
-        status: 'present',
-        recorded_by: 'admin-1',
-      }),
-    })
-
-    expect(res.status).toBe(201)
-  })
-})
-
-// ── POST /bulk with mixed statuses ───────────────────────────────────────────
-
-describe('POST /bulk — mixed statuses', () => {
-  test('accepts all four valid statuses in the same batch', async () => {
-    const records = [
-      { student_id: 's1', date: '2025-03-15', status: 'present' },
-      { student_id: 's2', date: '2025-03-15', status: 'absent' },
-      { student_id: 's3', date: '2025-03-15', status: 'late' },
-      { student_id: 's4', date: '2025-03-15', status: 'excused' },
-    ]
-
-    setMockResponse('attendance', {
-      data: records.map((r, i) => ({ id: String(i + 1), ...r })),
-      error: null,
-    })
-
-    const res = await attendance.request('/bulk', {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify(records),
-    })
-
-    expect(res.status).toBe(201)
-    const json = await res.json()
-    expect(json).toHaveLength(4)
-  })
-})
-
-// ── GET /date/:date with status filter ───────────────────────────────────────
-
-describe('GET /date/:date — status filter', () => {
-  test('filters by present status', async () => {
-    setMockResponse('attendance', {
-      data: [{ id: '1', student_id: 's1', date: '2025-03-01', status: 'present' }],
-      error: null,
-      count: 1,
-    })
-
-    const res = await attendance.request('/date/2025-03-01?status=present')
-    expect(res.status).toBe(200)
-
-    const json = await res.json()
-    expect(json.data).toHaveLength(1)
-    expect(json.meta.total).toBe(1)
-  })
-
-  test('filters by absent status', async () => {
-    setMockResponse('attendance', {
-      data: [{ id: '2', student_id: 's2', date: '2025-03-01', status: 'absent' }],
-      error: null,
-      count: 1,
-    })
-
-    const res = await attendance.request('/date/2025-03-01?status=absent')
-    expect(res.status).toBe(200)
-
-    const json = await res.json()
-    expect(json.data).toHaveLength(1)
-  })
-
-  test('empty string status is treated as no filter (200, not 400)', async () => {
-    setMockResponse('attendance', { data: [], error: null, count: 0 })
-
-    const res = await attendance.request('/date/2025-03-01?status=')
-    expect(res.status).toBe(200)
-  })
-
-  test('rejects invalid status value', async () => {
-    const res = await attendance.request('/date/2025-03-01?status=unknown')
-    expect(res.status).toBe(400)
-  })
-})
-
-// ── GET /date/:date with empty results ───────────────────────────────────────
-
-describe('GET /date/:date — empty results', () => {
-  test('returns empty array with total 0 when no attendance for date', async () => {
-    setMockResponse('attendance', { data: [], error: null, count: 0 })
-
-    const res = await attendance.request('/date/2025-12-31')
-    expect(res.status).toBe(200)
-
-    const json = await res.json()
-    expect(json.data).toEqual([])
-    expect(json.meta.total).toBe(0)
-    expect(json.meta.totalPages).toBe(0)
-  })
-})
-
-// ── GET /student/:studentId with date range ───────────────────────────────────
-
-describe('GET /student/:studentId — date range filter', () => {
-  test('applies fromDate filter', async () => {
-    setMockResponse('attendance', {
-      data: [
-        { id: '1', date: '2025-03-15', status: 'present' },
-        { id: '2', date: '2025-03-20', status: 'absent' },
-      ],
-      error: null,
-      count: 2,
-    })
-
-    const res = await attendance.request('/student/abc-123?from=2025-03-15')
-    expect(res.status).toBe(200)
-
-    const json = await res.json()
-    expect(json.data).toHaveLength(2)
-    expect(json.meta.total).toBe(2)
-  })
-
-  test('applies toDate filter', async () => {
-    setMockResponse('attendance', {
-      data: [{ id: '1', date: '2025-02-28', status: 'late' }],
-      error: null,
-      count: 1,
-    })
-
-    const res = await attendance.request('/student/abc-123?to=2025-02-28')
-    expect(res.status).toBe(200)
-
-    const json = await res.json()
-    expect(json.data).toHaveLength(1)
-  })
-
-  test('applies both fromDate and toDate filters', async () => {
-    setMockResponse('attendance', {
-      data: [
-        { id: '1', date: '2025-03-10', status: 'present' },
-        { id: '2', date: '2025-03-11', status: 'present' },
-      ],
-      error: null,
-      count: 2,
-    })
-
-    const res = await attendance.request('/student/abc-123?from=2025-03-10&to=2025-03-15')
-    expect(res.status).toBe(200)
-
-    const json = await res.json()
-    expect(json.data).toHaveLength(2)
-    expect(json.meta).toEqual({ total: 2, page: 1, limit: 20, totalPages: 1 })
-  })
-
-  test('returns empty when no records match date range', async () => {
-    setMockResponse('attendance', { data: [], error: null, count: 0 })
-
-    const res = await attendance.request('/student/abc-123?from=2030-01-01&to=2030-01-31')
-    expect(res.status).toBe(200)
-
-    const json = await res.json()
-    expect(json.data).toEqual([])
-    expect(json.meta.total).toBe(0)
   })
 })

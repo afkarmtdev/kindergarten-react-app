@@ -39,11 +39,20 @@ export interface AttendanceRecord extends AuditFields {
   student_id: string
   date: string
   status: 'present' | 'absent' | 'late' | 'excused'
-  notes?: string
+  notes?: string | null
+  /** Email of the staff member who saved the mark */
   recorded_by: string
   created_at: string
   // Populated by Supabase join on the frontend — not present in backend responses
   students?: Pick<Student, 'full_name' | 'photo_url'> & { class_name?: string | null }
+}
+
+/** One mark sent to POST /attendance/bulk. Leave notes out to keep the saved note; '' clears it */
+export interface AttendanceMark {
+  student_id: string
+  date: string
+  status: AttendanceRecord['status']
+  notes?: string | null
 }
 
 export type ClassStatus = 'active' | 'graduated'
@@ -792,5 +801,6 @@ export interface JobApplication extends AuditFields {
   cover_message?: string | null
   status: ApplicationStatus
   created_at: string
-  posting_title?: string
+  /** Title of the posting it was sent for, joined by the API; null when the posting is gone */
+  posting_title?: string | null
 }

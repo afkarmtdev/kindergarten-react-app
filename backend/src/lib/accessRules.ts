@@ -101,6 +101,14 @@ const SPECIAL_RULES: Rule[] = [
   // Art wall: showing or hiding is a change to existing artwork
   rule('POST', '/art-wall/bulk-delete', can('art_wall', 'delete')),
   rule('POST', '/art-wall/bulk-visibility', can('art_wall', 'edit')),
+  // Careers: publishing, closing or drafting postings is a change to existing ones
+  rule('POST', '/careers/postings/bulk-delete', can('careers', 'delete')),
+  rule('POST', '/careers/postings/bulk-status', can('careers', 'edit')),
+  rule('POST', '/careers/applications/bulk-delete', can('careers', 'delete')),
+  rule('POST', '/careers/applications/bulk-status', can('careers', 'edit')),
+  // Daily reports: the day sheet saves new and changed rows in one upsert
+  rule('POST', '/daily-reports/bulk-upsert', can('daily_reports', 'edit')),
+  rule('POST', '/daily-reports/bulk-delete', can('daily_reports', 'delete')),
 
   // Enquiries
   rule('POST', '/inquiries/bulk-delete', can('inquiries', 'delete')),

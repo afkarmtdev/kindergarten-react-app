@@ -10,7 +10,7 @@ kindergarten-app/
 │       ├── routes/
 │       │   ├── auth.ts        # POST /api/auth/login (rate-limited), /logout, GET /me
 │       │   ├── students.ts    # CRUD + paginated GET (?page, limit, search, class_id, gender, status); POST /bulk; GET /:id/timeline (cursor-paginated); portal access lives on parents.ts
-│       │   ├── attendance.ts  # GET by date (paginated), bulk POST, stats summary, trend
+│       │   ├── attendance.ts  # GET /sheet (the register), by date, by student, POST one, validated bulk POST (keeps notes), stats summary, trend
 │       │   ├── classes.ts     # CRUD + paginated GET (?page, limit, search)
 │       │   ├── gallery.ts           # List (?search, visibility shown|hidden, sort, order; limit up to 100), CRUD, /bulk-delete, /bulk-visibility; display order first, newest next
 │       │   ├── announcements.ts     # List (?search, category, state live|expired, sort, order; limit up to 100), CRUD, /bulk-delete, /bulk-pin; pinned first, newest next
@@ -21,9 +21,11 @@ kindergarten-app/
 │       │   ├── parents.ts           # CRUD + paginated GET (?search, portal, sort, order), POST /bulk-delete, link/unlink students, access code, PIN, portal access management
 │       │   ├── inquiries.ts         # Public POST (rate-limited 5/IP/10min) — enrollment enquiries
 │       │   ├── inquiriesAdmin.ts    # Admin list (sort, filters), one, create, update, delete, PUT /:id/status, POST /bulk-status and /bulk-delete
+│       │   ├── careers.ts           # Public: published postings (GET /postings) and the application POST
+│       │   ├── careersAdmin.ts      # Postings: list (sort, status, type), one, CRUD, /postings/bulk-status, /postings/bulk-delete. Applications: list (sort, status, posting), one, PUT /:id, /:id/status, delete, /applications/bulk-status, /applications/bulk-delete
 │       │   ├── parentAuth.ts        # POST /api/portal/login (public), /logout — access code + PIN auth, issues JWT
 │       │   ├── portal.ts            # GET /api/portal/me|attendance|fees|announcements|daily-reports|portfolio — parent-auth protected
-│       │   ├── dailyReports.ts      # GET/?date&class_id, PUT/:studentId/:date (upsert), DELETE/:id
+│       │   ├── dailyReports.ts      # Day sheet GET (?date, class_id, filled, search, sort), POST /bulk-upsert, POST /bulk-delete, PUT/:studentId/:date, DELETE/:id; saves merge with lib/dailyReports.ts
 │       │   ├── portfolioEntries.ts  # CRUD + GET /:studentId/report/:term (entries + report row)
 │       │   ├── portfolioReports.ts  # PUT /:studentId/:term — upsert teacher/principal comments
 │       │   └── schoolInfo.ts        # GET/PUT /api/school-info — school branding, contact, hours; PUT /landing patches landing_content (schema in lib/landingContent.ts)
@@ -92,11 +94,14 @@ kindergarten-app/
 │       │   │   └── components/
 │       │   │       └── StudentCard.tsx  # Student photo, name, class, birthday badge, edit/delete actions
 │       │   ├── attendance/
-│       │   │   ├── AttendancePage.tsx   # Table, 20 students/page, bulk mark, status tabs, CSV export
-│       │   │   ├── constants.ts         # STATUS_CONFIG map, Status type
+│       │   │   ├── AttendancePage.tsx   # DataTable register: day stepper, class filter, status tabs, Mark the rest present, one bulk save, bulk Mark as, Print
+│       │   │   ├── attendanceMeta.ts    # SheetRow, STATUSES, shownStatus(), shownNote(), sheetState(), toMarks()
+│       │   │   ├── useAttendanceColumns.tsx
 │       │   │   └── components/
-│       │   │       ├── AttendanceRow.tsx       # Single student table row with status-mark buttons
-│       │   │       └── AttendancePrintView.tsx # Print-friendly attendance sheet
+│       │   │       ├── StatusMarker.tsx        # Present / Absent / Late / Excused buttons (row or phone tiles)
+│       │   │       ├── AttendanceMobileRow.tsx # Phone card: name, state, status tiles, note
+│       │   │       ├── AttendanceRowActions.tsx # Undo; phone menu adds Open profile
+│       │   │       └── AttendancePrintView.tsx # Print-friendly attendance sheet (filled or blank)
 │       │   ├── announcements/
 │       │   │   ├── AnnouncementsPage.tsx      # DataTable: Live/Expired tabs, category filter, inline and bulk pin, export, bulk delete
 │       │   │   ├── useAnnouncementColumns.tsx # Columns; sort keys match the backend whitelist
@@ -148,6 +153,19 @@ kindergarten-app/
 │       │   │   ├── useTestimonialColumns.tsx  # Columns; sort keys match the backend whitelist
 │       │   │   └── components/                # TestimonialMobileRow, TestimonialRowActions
 │       │   ├── testimonial-form/TestimonialFormPage.tsx # /admin/testimonials/new and /:id/edit
+│       │   ├── careers/
+│       │   │   ├── CareersPage.tsx          # Job postings DataTable: status tabs, type filter, inline and bulk status, export, bulk delete
+│       │   │   ├── postingMeta.ts           # Status and type labels and tones, formatPay()
+│       │   │   ├── useCareersColumns.tsx    # Columns; sort keys match the backend whitelist
+│       │   │   └── components/              # PostingMobileRow, PostingRowActions
+│       │   ├── careers-form/JobPostingFormPage.tsx # /admin/careers/new and /:id/edit
+│       │   ├── job-applications/
+│       │   │   ├── JobApplicationsPage.tsx    # /admin/careers/applications DataTable: status tabs, posting filter (?posting_id=), inline and bulk status, export, bulk delete
+│       │   │   ├── applicationStatus.ts       # Status labels and tones
+│       │   │   ├── useResumeLinks.ts          # Signs a page of resume paths in one storage call
+│       │   │   ├── useApplicationColumns.tsx  # Columns; sort keys match the backend whitelist
+│       │   │   └── components/                # ApplicationMobileRow, ApplicationRowActions
+│       │   ├── job-application-form/JobApplicationFormPage.tsx # /admin/careers/applications/:id/edit (no /new)
 │       │   ├── LoginPage.tsx          # Admin login form (dark mode aware)
 │       │   ├── ClassesPage.tsx        # Grid, 9/page, capacity bar, add/edit modal wired
 │       │   ├── gallery/
@@ -160,7 +178,10 @@ kindergarten-app/
 │       │   ├── AnnualReportPage.tsx   # /admin/fees/annual-report — school-wide annual financial summary
 │       │   ├── inquiries/InquiriesPage.tsx # Enquiries DataTable (inline and bulk status, export, bulk delete); entry page in inquiry-form/
 │       │   ├── daily-reports/
-│       │   │   └── DailyReportsPage.tsx # Date picker + class filter; inline mood/meals/nap/toilet/note per student; Save All
+│       │   │   ├── DailyReportsPage.tsx # DataTable day sheet: day stepper, class filter, Filled tabs, cells are controls, one bulk save, bulk Set mood / Set meals / Clear
+│       │   │   ├── reportMeta.ts        # SheetRow, moods, meals, shownValue(), sheetState()
+│       │   │   ├── useDailyReportColumns.tsx
+│       │   │   └── components/         # MoodPicker, MealsSelect, SheetNumberInput, DailyReportMobileRow, DailyReportRowActions
 │       │   ├── portfolio/
 │       │   │   ├── PortfolioReportPage.tsx # /admin/students/:id/portfolio/:term — editable report card; auto-saves on blur
 │       │   │   └── PortfolioReportPDF.tsx  # @react-pdf/renderer Document; downloaded via PDFDownloadLink (no print dialog)
@@ -176,13 +197,13 @@ kindergarten-app/
 │       ├── store/
 │       │   ├── studentsStore.ts      # page, search, classFilter, genderFilter, modal state
 │       │   ├── classesStore.ts       # page, search, modal state
-│       │   ├── attendanceStore.ts    # selectedDate, page, statusFilter, pendingChanges (includes notes)
+│       │   ├── attendanceStore.ts    # selectedDate, classFilter, statusFilter, search, sort, page, pendingChanges (Map of status and note)
 │       │   ├── galleryStore.ts       # page, search, visibilityFilter, sort, order
 │       │   ├── announcementsStore.ts # page, search, categoryFilter, stateFilter, sort, order
 │       │   ├── feesStore.ts          # page, search, statusFilter, monthFilter, classFilter, sort, order
 │       │   ├── feePlansStore.ts      # page, search
 │       │   ├── testimonialsStore.ts  # page, search, visibilityFilter, sort, order
-│       │   ├── dailyReportsStore.ts  # selectedDate, classFilter, page, pendingChanges
+│       │   ├── dailyReportsStore.ts  # local day, class, filled tab, search, sort, page, pendingChanges by child
 │       │   ├── artWallStore.ts       # page, search, visibilityFilter, sort, order
 │       │   ├── inquiriesStore.ts     # page, search, statusFilter, dateFrom, dateTo, sort, order
 │       │   └── settingsStore.ts      # darkMode (bool), lang ('en'|'ms'), persisted to localStorage
@@ -191,11 +212,11 @@ kindergarten-app/
 │       │   │   ├── Mascot.tsx         # THE mascot switch point — re-exports the active drawing as Mascot, MASCOT_BOW_DEFAULT|BLUE|PINK and MascotEyeState|Mood|Gaze|Cap|Flag; every consumer imports from here, never from StickerParrot/StickerBear; one edit switches mascots
 │       │   │   ├── StickerParrot.tsx  # ACTIVE mascot — "Little seed" sticker parrot SVG (same drawing as the .cursor-mascot cursor): blue head, white two-lobed face mask, orange hooked beak, sprout on the crown (hidden under the nightcap), bow of two leaves; same props as the bear: size, eyeState, mood smile|grin (beak opens), bowColor (knot contrasts), tilt, outline, lashes, gaze, cap nightcap, flag malaysia (darker wing with a round tip gripping the pole)
 │       │   │   ├── StickerBear.tsx    # ARCHIVED mascot — sticker teddy SVG (same drawing as the archived .cursor-bear cursor), unchanged so it can come back via Mascot.tsx; see docs/design/mascot-archive/README.md
-│       │   │   ├── Skeletons.tsx      # StudentCardSkeleton, ClassCardSkeleton, AnnouncementCardSkeleton, TableRowSkeleton, StatCardSkeleton, CuteLoader (rotating fun messages), EmptyState
+│       │   │   ├── Skeletons.tsx      # StudentCardSkeleton, ClassCardSkeleton, TableRowSkeleton, StatCardSkeleton, CuteLoader (rotating fun messages), EmptyState
 │       │   │   ├── Pagination.tsx     # Smart pagination with ellipsis, dark mode aware
 │       │   │   ├── SearchBar.tsx      # Debounced 350ms, dark mode aware
 │       │   │   ├── ErrorBoundary.tsx  # Class component; wraps each admin page in App.tsx; shows "Try again" card
-│       │   │   ├── data-table/        # Shared DataTable and its parts (tabs, filters, bulk bar, RowMenu, StatusSelect, VisibilityToggle); see /admin-table
+│       │   │   ├── data-table/        # Shared DataTable and its parts (tabs, filters, bulk bar, RowMenu, StatusSelect, VisibilityToggle, DayStepper and SheetNoteInput for day sheets); see /admin-table
 │       │   │   ├── entry/             # Shared entry page parts (EntryPage, FormSection, FormField, SegmentedControl, RecordCard, ImageUploadField); see /admin-table
 │       │   │   ├── ImageCropDialog.tsx # Crop step (react-easy-crop) shown between picking a photo and uploading; shape = square|round|landscape|banner
 │       │   │   ├── UpdateBanner.tsx   # New-build strip (useVersionCheck); on the landing page and in the admin app the Reload tap also drops ReloadCurtain and leaves the sessionStorage hand-off flag
@@ -210,7 +231,6 @@ kindergarten-app/
 │       │   │   ├── FeeInvoice.tsx         # Printable invoice + overdue notice variant
 │       │   │   ├── EnrollmentLetterView.tsx    # Printable enrollment confirmation letter
 │       │   │   ├── MonthlyCollectionReport.tsx # Printable monthly fee collection summary
-│       │   │   ├── MoodPicker.tsx         # 4-button mood selector (happy/okay/tired/upset) with lucide icons
 │       │   │   ├── PortfolioEntryModal.tsx      # Add/Edit portfolio entry — domain, observation, photo, term, date
 │       │   │   ├── GeneratePortalAccessModal.tsx # Generate access code + set PIN for parent portal; copy-to-clipboard
 │       │   │   ├── AdminBearIcon.tsx      # Thin wrapper: Mascot with a blue bow (sits on the orange tile); eyeState?: 'open'|'half'|'closed'

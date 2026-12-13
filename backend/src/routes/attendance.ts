@@ -1,31 +1,136 @@
-import { Hono } from 'hono'
+import { Hono, type Context } from 'hono'
 import { zValidator } from '@hono/zod-validator'
 import { z } from 'zod'
 import { supabase } from '../db/supabase'
-import { auditCreate } from '../lib/audit'
+import { auditUpsert } from '../lib/audit'
 import { logger } from '../lib/logger'
+import { sanitiseStrings } from '../lib/sanitise'
+import { isValidUUID } from '../lib/validation'
+import { sortFields, listOrderings, type Ordering } from '../lib/listQuery'
+import { ATTENDANCE_STATUSES, markKey, withNotes, type MarkInput } from '../lib/attendance'
 
 const attendance = new Hono()
 
-const attendanceSchema = z.object({
+const DATE = /^\d{4}-\d{2}-\d{2}$/
+const dateSchema = z.string().regex(DATE)
+const statusSchema = z.enum(ATTENDANCE_STATUSES)
+
+const markSchema = z.object({
   student_id: z.string().uuid(),
-  date: z.string(),
-  status: z.enum(['present', 'absent', 'late', 'excused']),
-  notes: z.string().optional(),
-  recorded_by: z.string(),
+  date: dateSchema,
+  status: statusSchema,
+  notes: z.string().max(500).nullable().optional(),
 })
 
 const datePageSchema = z.object({
   page: z.coerce.number().int().min(1).default(1),
   limit: z.coerce.number().int().min(1).max(1000).default(20),
+  status: z.enum([...ATTENDANCE_STATUSES, '']).optional(),
+})
+
+const emptyPage = (page: number, limit: number) => ({
+  data: [],
+  meta: { total: 0, page, limit, totalPages: 0 },
+})
+
+const sheetSchema = z.object({
+  date: dateSchema,
+  class_id: z.string().uuid().optional().or(z.literal('')),
+  page: z.coerce.number().int().min(1).default(1),
+  limit: z.coerce.number().int().min(1).max(100).default(50),
   search: z.string().optional(),
-  status: z.enum(['present', 'absent', 'late', 'excused', '']).optional(),
+  /** A saved status that day, or unmarked: no mark yet */
+  status: z.enum([...ATTENDANCE_STATUSES, 'unmarked', '']).optional(),
+  ...sortFields(['full_name']),
+})
+
+const STUDENTS_ORDER: Ordering[] = [['full_name', { ascending: true }]]
+
+// GET /api/attendance/sheet?date&class_id&search&status&sort&order
+// The register: every active child (one page of them) with their mark for the day, or null
+attendance.get('/sheet', zValidator('query', sheetSchema), async (c) => {
+  const { date, class_id, page, limit, search, status, sort, order } = c.req.valid('query')
+
+  // Which children have a mark that day (or this mark), for the status tabs
+  let markedIds: string[] = []
+  if (status) {
+    let marks = supabase
+      .from('attendance')
+      .select('student_id')
+      .eq('date', date)
+      .is('deleted_at', null)
+    if (status !== 'unmarked') marks = marks.eq('status', status)
+    const { data: dayMarks, error } = await marks
+    if (error) {
+      logger.error({ error: error.message }, 'Failed to fetch attendance ids')
+      return c.json({ error: 'Failed to fetch attendance' }, 500)
+    }
+    markedIds = (dayMarks ?? []).map((r) => r.student_id as string)
+    if (status !== 'unmarked' && markedIds.length === 0) return c.json(emptyPage(page, limit))
+  }
+
+  let studentQuery = supabase
+    .from('students')
+    .select('id, full_name, classrooms(name), photo_url', { count: 'exact' })
+    .is('deleted_at', null)
+    .eq('status', 'active')
+
+  for (const [column, options] of listOrderings(sort, order, STUDENTS_ORDER)) {
+    studentQuery = studentQuery.order(column, options)
+  }
+  if (class_id) studentQuery = studentQuery.eq('class_id', class_id)
+  if (search) studentQuery = studentQuery.ilike('full_name', `%${search}%`)
+  if (status && status !== 'unmarked') studentQuery = studentQuery.in('id', markedIds)
+  if (status === 'unmarked' && markedIds.length > 0) {
+    studentQuery = studentQuery.not('id', 'in', `(${markedIds.join(',')})`)
+  }
+
+  const from = (page - 1) * limit
+  const {
+    data: students,
+    error: studentError,
+    count,
+  } = await studentQuery.range(from, from + limit - 1)
+  if (studentError) {
+    logger.error({ error: studentError.message }, 'Failed to fetch students for attendance')
+    return c.json({ error: 'Failed to fetch attendance' }, 500)
+  }
+
+  if (!students || students.length === 0) return c.json(emptyPage(page, limit))
+
+  const { data: records, error: recordError } = await supabase
+    .from('attendance')
+    .select('*')
+    .is('deleted_at', null)
+    .eq('date', date)
+    .in(
+      'student_id',
+      students.map((s) => s.id)
+    )
+  if (recordError) {
+    logger.error({ error: recordError.message }, 'Failed to fetch attendance')
+    return c.json({ error: 'Failed to fetch attendance' }, 500)
+  }
+
+  const recordMap = new Map((records ?? []).map((r) => [r.student_id, r]))
+  const data = students.map((s) => {
+    const { classrooms, ...rest } = s as Record<string, unknown>
+    const cls = classrooms as { name: string } | null
+    return {
+      student: { ...rest, class_name: cls?.name ?? null },
+      record: recordMap.get(s.id) ?? null,
+    }
+  })
+
+  const total = count ?? 0
+  return c.json({ data, meta: { total, page, limit, totalPages: Math.ceil(total / limit) } })
 })
 
 // GET attendance by date (paginated)
 attendance.get('/date/:date', zValidator('query', datePageSchema), async (c) => {
   const { date } = c.req.param()
-  const { page, limit, search, status } = c.req.valid('query')
+  if (!DATE.test(date)) return c.json({ error: 'Invalid date' }, 400)
+  const { page, limit, status } = c.req.valid('query')
   const from = (page - 1) * limit
   const to = from + limit - 1
 
@@ -38,10 +143,6 @@ attendance.get('/date/:date', zValidator('query', datePageSchema), async (c) => 
     .range(from, to)
 
   if (status) query = query.eq('status', status)
-  if (search) {
-    // filter via students name - requires a join workaround; simplest is to filter post-fetch for small sets
-    // For production, use a DB view or RPC. Here we pass through and let the client filter.
-  }
 
   const { data, error, count } = await query
 
@@ -70,15 +171,19 @@ attendance.get('/date/:date', zValidator('query', datePageSchema), async (c) => 
   })
 })
 
-// GET attendance by student
-attendance.get('/student/:studentId', async (c) => {
-  const { studentId } = c.req.param()
-  const { from: fromDate, to: toDate, page = '1', limit = '20' } = c.req.query()
+const studentPageSchema = z.object({
+  from: dateSchema.optional(),
+  to: dateSchema.optional(),
+  page: z.coerce.number().int().min(1).default(1),
+  limit: z.coerce.number().int().min(1).max(100).default(20),
+})
 
-  const pageNum = parseInt(page)
-  const limitNum = parseInt(limit)
-  const rangeFrom = (pageNum - 1) * limitNum
-  const rangeTo = rangeFrom + limitNum - 1
+// GET attendance by student
+attendance.get('/student/:studentId', zValidator('query', studentPageSchema), async (c) => {
+  const { studentId } = c.req.param()
+  if (!isValidUUID(studentId)) return c.json({ error: 'Invalid ID' }, 400)
+  const { from: fromDate, to: toDate, page, limit } = c.req.valid('query')
+  const rangeFrom = (page - 1) * limit
 
   let query = supabase
     .from('attendance')
@@ -86,7 +191,7 @@ attendance.get('/student/:studentId', async (c) => {
     .is('deleted_at', null)
     .eq('student_id', studentId)
     .order('date', { ascending: false })
-    .range(rangeFrom, rangeTo)
+    .range(rangeFrom, rangeFrom + limit - 1)
 
   if (fromDate) query = query.gte('date', fromDate)
   if (toDate) query = query.lte('date', toDate)
@@ -101,50 +206,76 @@ attendance.get('/student/:studentId', async (c) => {
     data: data ?? [],
     meta: {
       total: count ?? 0,
-      page: pageNum,
-      limit: limitNum,
-      totalPages: Math.ceil((count ?? 0) / limitNum),
+      page,
+      limit,
+      totalPages: Math.ceil((count ?? 0) / limit),
     },
   })
 })
 
-// POST mark attendance
-attendance.post('/', zValidator('json', attendanceSchema), async (c) => {
-  const body = c.req.valid('json')
-
-  const { data, error } = await supabase
-    .from('attendance')
-    .upsert({ ...body, ...auditCreate(c) }, { onConflict: 'student_id,date' })
-    .select()
-    .single()
-
-  if (error) {
-    logger.error({ error: error.message }, 'Failed to save attendance')
-    return c.json({ error: 'Failed to save attendance' }, 500)
+/**
+ * Upserts marks for one or more children. A note left out keeps the live note (see withNotes),
+ * recorded_by is the signed-in staff member, and a mark soft-deleted by hand comes back.
+ */
+async function saveMarks(c: Context, marks: MarkInput[]) {
+  const liveNotes = new Map<string, string | null>()
+  const needNotes = marks.filter((m) => m.notes === undefined)
+  if (needNotes.length > 0) {
+    const { data: live, error } = await supabase
+      .from('attendance')
+      .select('student_id, date, notes')
+      .in('student_id', [...new Set(needNotes.map((m) => m.student_id))])
+      .in('date', [...new Set(needNotes.map((m) => m.date))])
+      .is('deleted_at', null)
+    if (error) return { data: null, error }
+    for (const r of live ?? []) liveNotes.set(markKey(r.student_id, r.date), r.notes ?? null)
   }
-  return c.json(data, 201)
-})
 
-// POST bulk attendance
-attendance.post('/bulk', async (c) => {
-  const raw = await c.req.json()
-  const records = (Array.isArray(raw) ? raw : []).map((r: Record<string, unknown>) => ({
-    ...r,
-    ...auditCreate(c),
+  const user = c.get('user' as never) as { email?: string } | undefined
+  const payload = withNotes(marks, liveNotes).map((row) => ({
+    ...row,
+    recorded_by: user?.email ?? 'staff',
+    deleted_at: null,
+    deleted_by: null,
+    ...auditUpsert(c),
   }))
 
   const { data, error } = await supabase
     .from('attendance')
-    .upsert(records, { onConflict: 'student_id,date' })
+    .upsert(payload, { onConflict: 'student_id,date' })
     .select()
+  return { data, error }
+}
 
+// POST mark one child
+attendance.post('/', zValidator('json', markSchema), async (c) => {
+  const body = sanitiseStrings(c.req.valid('json'))
+  const { data, error } = await saveMarks(c, [body])
+  if (error || !data?.[0]) {
+    logger.error({ error: error?.message }, 'Failed to save attendance')
+    return c.json({ error: 'Failed to save attendance' }, 500)
+  }
+  return c.json(data[0], 201)
+})
+
+const bulkSchema = z
+  .array(markSchema)
+  .min(1)
+  .max(100)
+  .refine((rows) => new Set(rows.map((r) => markKey(r.student_id, r.date))).size === rows.length, {
+    message: 'Each child once per day',
+  })
+
+// POST /api/attendance/bulk: save the register's pending marks in one call
+attendance.post('/bulk', zValidator('json', bulkSchema), async (c) => {
+  const { marks } = sanitiseStrings({ marks: c.req.valid('json') })
+  const { data, error } = await saveMarks(c, marks)
   if (error) {
     logger.error({ error: error.message }, 'Failed to bulk save attendance')
     return c.json({ error: 'Failed to save attendance' }, 500)
   }
-  return c.json(data, 201)
+  return c.json({ updated: data?.length ?? 0 })
 })
-
 // GET summary stats
 attendance.get(
   '/stats/summary',

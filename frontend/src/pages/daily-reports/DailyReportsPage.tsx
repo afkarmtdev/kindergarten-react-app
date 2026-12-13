@@ -1,345 +1,403 @@
-import { useEffect } from 'react'
-import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query'
-import { ClipboardList, Save, Eye } from 'lucide-react'
+import { useCallback, useEffect, useMemo, useState } from 'react'
+import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { toast } from 'sonner'
-import { dailyReportsApi, classesApi } from '@/lib/api'
-import { useDailyReportsStore } from '@/store/dailyReportsStore'
-import { MoodPicker } from '@/components/admin/MoodPicker'
+import { format } from 'date-fns'
+import { ClipboardList, Eraser, Eye, Save, Smile, Utensils } from 'lucide-react'
+import { classesApi, dailyReportsApi, type PaginatedResponse } from '@/lib/api'
+import { chunk } from '@/lib/chunk'
+import { fetchAllPages } from '@/lib/fetchAllPages'
+import { formatShortDate } from '@/lib/utils'
+import { useDailyReportsStore, type PendingChange } from '@/store/dailyReportsStore'
+import { useSettingsStore } from '@/store/settingsStore'
+import { useTablePrefsStore } from '@/store/tablePrefsStore'
 import { useT } from '@/hooks/useT'
 import { usePageTitle } from '@/hooks/usePageTitle'
 import { useCan } from '@/hooks/useAccess'
-import type { DailyReport, ClassRoom } from '@/types'
+import { SearchBar } from '@/components/ui/SearchBar'
+import { EmptyState } from '@/components/ui/Skeletons'
+import { DeleteDialog } from '@/components/ui/DeleteDialog'
+import { DiscardDialog } from '@/components/ui/DiscardDialog'
+import { PageHeader } from '@/components/ui/PageHeader'
+import { bulkButton, primaryButton, secondaryButton } from '@/components/ui/styles'
+import { DataTable } from '@/components/ui/data-table/DataTable'
+import { StatusTabs } from '@/components/ui/data-table/StatusTabs'
+import { FilterSelect } from '@/components/ui/data-table/FilterSelect'
+import { BulkMenu } from '@/components/ui/data-table/BulkMenu'
+import { DayStepper } from '@/components/ui/data-table/DayStepper'
+import type { ClassRoom } from '@/types'
+import { useDailyReportColumns } from './useDailyReportColumns'
+import { MEALS, MOODS, type SheetRow } from './reportMeta'
+import { DailyReportMobileRow } from './components/DailyReportMobileRow'
+import { DailyReportRowActions } from './components/DailyReportRowActions'
 
-interface StudentWithReport {
-  student: {
-    id: string
-    full_name: string
-    class_name: string
-    photo_url?: string
-  }
-  report: DailyReport | null
-}
+const TABLE_ID = 'daily-reports'
+const DEFAULT_LIMIT = 50
+const BULK_LIMIT = 100
 
-const MEALS_OPTIONS = ['all', 'most', 'some', 'none'] as const
+type ApiRow = Omit<SheetRow, 'id'>
 
+/** The API pairs each child with their report; the table keys rows on the child */
+const toSheet = (res: PaginatedResponse<ApiRow>): PaginatedResponse<SheetRow> => ({
+  ...res,
+  data: res.data.map((r) => ({ ...r, id: r.student.id })),
+})
+
+/** /admin/daily-reports: one day's sheet, a row per active child, edited in place */
 export function DailyReportsPage() {
   usePageTitle('Daily Reports')
   const t = useT()
-  const canEdit = useCan('daily_reports').edit
+  const lang = useSettingsStore((s) => s.lang)
+  const can = useCan('daily_reports')
+  const canViewStudents = useCan('students').view
   const queryClient = useQueryClient()
   const {
     selectedDate,
     classFilter,
+    filledFilter,
+    search,
+    sort,
+    order,
     page,
     pendingChanges,
     setSelectedDate,
     setClassFilter,
+    setFilledFilter,
+    setSearch,
+    setSort,
     setPage,
     setPendingChange,
+    setPendingForMany,
+    dropPending,
     clearPendingChanges,
   } = useDailyReportsStore()
+  const limit = useTablePrefsStore((s) => s.limits[TABLE_ID] ?? DEFAULT_LIMIT)
+  const today = format(new Date(), 'yyyy-MM-dd')
+
+  // A new day or class drops unsaved edits, so ask first
+  const [pendingSwitch, setPendingSwitch] = useState<(() => void) | null>(null)
+  const guarded = (action: () => void) => {
+    if (pendingChanges.size > 0) setPendingSwitch(() => action)
+    else action()
+  }
+  // Clearing: one child from its row, or the ticked children from the bulk bar
+  const [clearing, setClearing] = useState<{ ids: string[]; label: string } | null>(null)
+
+  // Closing the tab with unsaved edits asks the browser to confirm
+  useEffect(() => {
+    if (pendingChanges.size === 0) return
+    const warn = (e: BeforeUnloadEvent) => e.preventDefault()
+    window.addEventListener('beforeunload', warn)
+    return () => window.removeEventListener('beforeunload', warn)
+  }, [pendingChanges.size])
 
   const { data: classesData } = useQuery({
     queryKey: ['classes', { page: 1, limit: 100, status: 'active' }],
     queryFn: () => classesApi.getAll({ page: 1, limit: 100, status: 'active' }),
   })
-  const classes: ClassRoom[] = classesData?.data ?? []
 
-  const { data, isLoading, isFetching } = useQuery({
-    queryKey: ['daily-reports', selectedDate, classFilter, page],
-    queryFn: () =>
-      dailyReportsApi.getByDate({
-        date: selectedDate,
-        class_id: classFilter || undefined,
-        page,
-        limit: 30,
-      }),
-    placeholderData: (prev) => prev,
-  })
-
-  const rows: StudentWithReport[] = data?.data ?? []
-  const meta = data?.meta
-
-  // Reset pending changes when date or class filter changes
-  useEffect(() => {
-    clearPendingChanges()
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [selectedDate, classFilter])
-
-  const saveAllMutation = useMutation({
-    mutationFn: async () => {
-      const entries = Array.from(pendingChanges.entries())
-      await Promise.all(
-        entries.map(([studentId, change]) =>
-          dailyReportsApi.upsert(studentId, selectedDate, change as Record<string, unknown>)
-        )
-      )
-    },
-    onSuccess: () => {
-      clearPendingChanges()
-      queryClient.invalidateQueries({ queryKey: ['daily-reports'] })
-      toast.success(t('reportSaved'))
-    },
-    onError: () => toast.error('Failed to save reports'),
-  })
-
-  function getDisplayValue<T>(studentId: string, field: keyof DailyReport, fallback: T): T {
-    const pending = pendingChanges.get(studentId)
-    if (pending && field in pending) return pending[field as keyof typeof pending] as T
-    const row = rows.find((r) => r.student.id === studentId)
-    return (row?.report?.[field] as T) ?? fallback
+  const filters = {
+    date: selectedDate,
+    class_id: classFilter,
+    filled: filledFilter,
+    search,
+    sort,
+    order,
   }
 
-  const hasPendingChanges = pendingChanges.size > 0
+  const { data, isLoading, isFetching } = useQuery({
+    queryKey: ['daily-reports', { page, limit, ...filters }],
+    queryFn: () => dailyReportsApi.getByDate({ page, limit, ...filters }).then(toSheet),
+    placeholderData: (prev) => prev,
+  })
+  const rows = data?.data ?? []
+  const meta = data?.meta
+
+  const saveMutation = useMutation({
+    mutationFn: async () => {
+      const entries = [...pendingChanges.entries()].map(([student_id, change]) => ({
+        student_id,
+        ...change,
+      }))
+      let saved = 0
+      for (const group of chunk(entries, BULK_LIMIT)) {
+        saved += (await dailyReportsApi.bulkUpsert(selectedDate, group)).updated
+      }
+      return saved
+    },
+    onSuccess: (saved) => {
+      clearPendingChanges()
+      toast.success(saved === 1 ? 'Report saved' : `${saved} reports saved`)
+    },
+    onError: () => toast.error('Failed to save reports. Please try again.'),
+    onSettled: () => {
+      queryClient.invalidateQueries({ queryKey: ['daily-reports'] })
+    },
+  })
+
+  const clearMutation = useMutation({
+    mutationFn: async (ids: string[]) => {
+      let cleared = 0
+      for (const group of chunk(ids, BULK_LIMIT)) {
+        cleared += (await dailyReportsApi.bulkDelete(selectedDate, group)).updated
+      }
+      return { cleared, ids }
+    },
+    onSuccess: ({ cleared, ids }) => {
+      dropPending(ids)
+      toast.success(cleared === 1 ? 'Report cleared' : `${cleared} reports cleared`)
+    },
+    onError: () => toast.error('Failed to clear reports. Please try again.'),
+    onSettled: () => {
+      queryClient.invalidateQueries({ queryKey: ['daily-reports'] })
+    },
+  })
+
+  const onCellChange = useCallback(
+    (row: SheetRow, change: PendingChange) => setPendingChange(row.id, change),
+    [setPendingChange]
+  )
+  const columns = useDailyReportColumns({
+    canEdit: can.edit,
+    profileLinks: canViewStudents,
+    pending: pendingChanges,
+    onChange: onCellChange,
+  })
+
+  const fetchAll = () =>
+    fetchAllPages((p, l) =>
+      dailyReportsApi.getByDate({ ...filters, page: p, limit: l }).then(toSheet)
+    )
+
+  const classOptions = useMemo(
+    () => [
+      { value: '', label: t('all') },
+      ...(classesData?.data ?? []).map((c: ClassRoom) => ({ value: c.id, label: c.name })),
+    ],
+    [classesData, t]
+  )
+  const moodOptions = MOODS.map((m) => ({ value: m.value, label: t(m.label) }))
+  const mealOptions = MEALS.map((m) => ({ value: m.value, label: t(m.label) }))
+  const dayLabel = formatShortDate(selectedDate, lang)
+  const unsaved = pendingChanges.size
+
+  const actions = (row: SheetRow, variant: 'table' | 'menu') => (
+    <DailyReportRowActions
+      row={row}
+      variant={variant}
+      profileLink={canViewStudents}
+      onUndo={pendingChanges.has(row.id) ? (r) => dropPending([r.id]) : undefined}
+      onClear={
+        row.report && can.delete
+          ? (r) => setClearing({ ids: [r.id], label: `${r.student.full_name}, ${dayLabel}` })
+          : undefined
+      }
+    />
+  )
 
   return (
-    <div className="p-4 md:p-8">
-      {/* Header */}
-      <div className="flex flex-col gap-4 md:flex-row md:items-center md:justify-between mb-6">
-        <div className="flex items-center gap-3">
-          <ClipboardList className="w-6 h-6 text-kinder-orange" />
-          <h1 className="text-2xl md:text-3xl font-fun font-bold text-gray-900 dark:text-white">
-            {t('dailyReports')}
-          </h1>
-          {!canEdit && (
-            <span className="inline-flex items-center gap-1 rounded-full bg-wash-butter text-ink-butter px-2.5 py-0.5 text-xs font-extrabold">
-              <Eye size={12} />
+    <div className="p-4 md:p-8 space-y-5">
+      <PageHeader
+        title={t('dailyReports')}
+        subtitle={
+          meta ? `${dayLabel}, ${t('sheetChildrenCount', { n: meta.total })}` : t('loading')
+        }
+        actions={
+          can.edit ? (
+            <button
+              type="button"
+              onClick={() => saveMutation.mutate()}
+              disabled={unsaved === 0 || saveMutation.isPending}
+              className={`${primaryButton} flex-1 md:flex-none disabled:opacity-50 disabled:cursor-not-allowed`}
+            >
+              <Save size={16} />
+              {saveMutation.isPending
+                ? t('sheetSaving')
+                : unsaved > 0
+                  ? t('sheetSaveCount', { n: unsaved })
+                  : t('sheetAllSaved')}
+            </button>
+          ) : (
+            <span className="inline-flex items-center gap-1.5 rounded-full bg-wash-butter text-ink-butter px-3 py-1.5 text-xs font-extrabold">
+              <Eye size={14} />
               {t('viewOnly')}
             </span>
-          )}
-        </div>
-        <div className="flex flex-col gap-2 sm:flex-row">
-          <input
-            type="date"
-            value={selectedDate}
-            onChange={(e) => setSelectedDate(e.target.value)}
-            className="px-3 py-2 rounded-xl border border-gray-200 dark:border-gray-700 bg-white dark:bg-gray-800 text-gray-900 dark:text-white text-sm focus:outline-none focus:ring-2 focus:ring-kinder-orange"
+          )
+        }
+      />
+
+      <DataTable
+        tableId={TABLE_ID}
+        columns={columns}
+        rows={rows}
+        isLoading={isLoading}
+        isFetching={isFetching}
+        sort={{ key: sort, order }}
+        onSortChange={(s) => setSort(s.key, s.order)}
+        page={page}
+        totalPages={meta?.totalPages ?? 0}
+        total={meta?.total ?? 0}
+        limit={limit}
+        limitOptions={[20, 50, 100]}
+        onPageChange={setPage}
+        selectionKey={JSON.stringify(filters)}
+        rowClassName={(r) => (pendingChanges.has(r.id) ? 'bg-wash-peach/40' : '')}
+        tabs={
+          <StatusTabs
+            tabs={[
+              { value: '', label: t('all') },
+              { value: 'empty', label: t('reportStateEmpty') },
+              { value: 'filled', label: t('reportFilledTab') },
+            ]}
+            value={filledFilter}
+            onChange={setFilledFilter}
+            count={meta?.total}
           />
-          <select
-            value={classFilter}
-            onChange={(e) => setClassFilter(e.target.value)}
-            className="px-3 py-2 rounded-xl border border-gray-200 dark:border-gray-700 bg-white dark:bg-gray-800 text-gray-700 dark:text-gray-300 text-sm focus:outline-none focus:ring-2 focus:ring-kinder-orange"
-          >
-            <option value="">All Classes</option>
-            {classes.map((c) => (
-              <option key={c.id} value={c.id}>
-                {c.name}
-              </option>
-            ))}
-          </select>
-          {canEdit && (
-            <button
-              onClick={() => saveAllMutation.mutate()}
-              disabled={!hasPendingChanges || saveAllMutation.isPending}
-              className="flex items-center gap-2 bg-kinder-orange text-white px-4 py-2 rounded-xl text-sm font-semibold disabled:opacity-50 disabled:cursor-not-allowed hover:bg-orange-500 transition-colors"
-            >
-              <Save className="w-4 h-4" />
-              {saveAllMutation.isPending ? 'Saving...' : t('saveReports')}
-              {hasPendingChanges && !saveAllMutation.isPending && (
-                <span className="bg-white/30 rounded-full text-xs px-1.5">
-                  {pendingChanges.size}
-                </span>
-              )}
-            </button>
-          )}
-        </div>
-      </div>
-
-      {/* Table (read-only without daily reports edit: the fieldset disables every control in it) */}
-      <fieldset disabled={!canEdit} className="min-w-0 border-0 p-0 m-0">
-        <div
-          className={`bg-white dark:bg-gray-900 rounded-3xl border-2 border-gray-200 dark:border-gray-800 shadow-sm overflow-hidden transition-opacity ${isFetching ? 'opacity-70' : ''}`}
-        >
-          {isLoading ? (
-            <div className="divide-y divide-gray-100 dark:divide-gray-800">
-              {Array.from({ length: 8 }).map((_, i) => (
-                <div key={i} className="flex items-center gap-4 p-4 animate-pulse">
-                  <div className="w-9 h-9 bg-gray-200 dark:bg-gray-700 rounded-full shrink-0" />
-                  <div className="flex-1 h-4 bg-gray-200 dark:bg-gray-700 rounded w-40" />
-                  <div className="w-28 h-7 bg-gray-200 dark:bg-gray-700 rounded-xl" />
-                  <div className="w-20 h-7 bg-gray-200 dark:bg-gray-700 rounded-xl hidden md:block" />
-                  <div className="w-20 h-7 bg-gray-200 dark:bg-gray-700 rounded-xl hidden md:block" />
-                </div>
-              ))}
+        }
+        filters={
+          <>
+            <DayStepper
+              className="w-full md:w-auto"
+              value={selectedDate}
+              max={today}
+              onChange={(d) => guarded(() => setSelectedDate(d))}
+            />
+            <FilterSelect
+              className="flex-1 md:flex-none"
+              label={t('class')}
+              value={classFilter}
+              onChange={(v) => guarded(() => setClassFilter(v))}
+              options={classOptions}
+            />
+            <div className="w-full md:w-56">
+              <SearchBar
+                compact
+                value={search}
+                onChange={setSearch}
+                placeholder={t('sheetSearch')}
+              />
             </div>
-          ) : rows.length === 0 ? (
-            <div className="flex flex-col items-center justify-center py-16 text-gray-400 dark:text-gray-600">
-              <ClipboardList className="w-12 h-12 mb-3 opacity-40" />
-              <p>No students found{classFilter ? ` in ${classFilter}` : ''}</p>
+          </>
+        }
+        rowActions={(r) => actions(r, 'table')}
+        mobileRow={(r) => (
+          <DailyReportMobileRow
+            row={r}
+            pending={pendingChanges.get(r.id)}
+            onChange={(change) => setPendingChange(r.id, change)}
+            canEdit={can.edit}
+            profileLink={canViewStudents}
+          />
+        )}
+        mobileActions={(r) => actions(r, 'menu')}
+        emptyState={
+          <EmptyState
+            icon={ClipboardList}
+            title={t('reportNoChildren')}
+            subtitle={search ? t('noResultsFor', { q: search }) : ''}
+          />
+        }
+        footer={
+          unsaved > 0 && can.edit ? (
+            <div className="flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between">
+              <p className="text-sm font-bold text-ink-peach">
+                {t('sheetUnsavedNote', { n: unsaved })}
+              </p>
+              <div className="flex gap-2">
+                <button
+                  type="button"
+                  onClick={clearPendingChanges}
+                  className={`${secondaryButton} flex-1 sm:flex-none`}
+                >
+                  {t('sheetDiscard')}
+                </button>
+                <button
+                  type="button"
+                  onClick={() => saveMutation.mutate()}
+                  disabled={saveMutation.isPending}
+                  className={`${primaryButton} flex-1 sm:flex-none disabled:opacity-60`}
+                >
+                  <Save size={16} />
+                  {t('sheetSaveCount', { n: unsaved })}
+                </button>
+              </div>
             </div>
-          ) : (
-            <div className="overflow-x-auto">
-              <table className="w-full">
-                <thead>
-                  <tr className="border-b border-gray-100 dark:border-gray-800 bg-gray-50 dark:bg-gray-800/50">
-                    <th className="text-left text-xs font-semibold text-gray-500 dark:text-gray-400 uppercase tracking-wide px-4 py-3">
-                      Student
-                    </th>
-                    <th className="text-left text-xs font-semibold text-gray-500 dark:text-gray-400 uppercase tracking-wide px-4 py-3">
-                      {t('mood')}
-                    </th>
-                    <th className="text-left text-xs font-semibold text-gray-500 dark:text-gray-400 uppercase tracking-wide px-4 py-3 hidden sm:table-cell">
-                      {t('mealsEaten')}
-                    </th>
-                    <th className="text-left text-xs font-semibold text-gray-500 dark:text-gray-400 uppercase tracking-wide px-4 py-3 hidden md:table-cell">
-                      {t('napMinutes')}
-                    </th>
-                    <th className="text-left text-xs font-semibold text-gray-500 dark:text-gray-400 uppercase tracking-wide px-4 py-3 hidden md:table-cell">
-                      {t('toiletCount')}
-                    </th>
-                    <th className="text-left text-xs font-semibold text-gray-500 dark:text-gray-400 uppercase tracking-wide px-4 py-3">
-                      {t('activityNote')}
-                    </th>
-                  </tr>
-                </thead>
-                <tbody className="divide-y divide-gray-100 dark:divide-gray-800">
-                  {rows.map(({ student }) => {
-                    const isDirty = pendingChanges.has(student.id)
-                    const mood = getDisplayValue(student.id, 'mood', null) as DailyReport['mood']
-                    const meals = getDisplayValue(
-                      student.id,
-                      'meals_eaten',
-                      null
-                    ) as DailyReport['meals_eaten']
-                    const nap = getDisplayValue(student.id, 'nap_minutes', null) as number | null
-                    const toilet = getDisplayValue(student.id, 'toilet_count', null) as
-                      | number
-                      | null
-                    const note = getDisplayValue(student.id, 'activity_note', '') as string
+          ) : undefined
+        }
+        fetchAll={fetchAll}
+        exportName={`daily-reports-${selectedDate}`}
+        bulkActions={
+          can.edit || can.delete
+            ? ({ getIds, clear }) => (
+                <>
+                  {can.edit && (
+                    <>
+                      <BulkMenu
+                        icon={Smile}
+                        label={t('reportSetMood')}
+                        options={moodOptions}
+                        onSelect={async (value) => {
+                          const mood = MOODS.find((m) => m.value === value)?.value
+                          if (!mood) return
+                          const ids = await getIds()
+                          clear()
+                          setPendingForMany(ids, { mood })
+                        }}
+                      />
+                      <BulkMenu
+                        icon={Utensils}
+                        label={t('reportSetMeals')}
+                        options={mealOptions}
+                        onSelect={async (value) => {
+                          const meals = MEALS.find((m) => m.value === value)?.value
+                          if (!meals) return
+                          const ids = await getIds()
+                          clear()
+                          setPendingForMany(ids, { meals_eaten: meals })
+                        }}
+                      />
+                    </>
+                  )}
+                  {can.delete && (
+                    <button
+                      type="button"
+                      className={`${bulkButton} text-red-300`}
+                      onClick={async () => {
+                        const ids = await getIds()
+                        clear()
+                        setClearing({
+                          ids,
+                          label: `${t('reportClearCount', { n: ids.length })}, ${dayLabel}`,
+                        })
+                      }}
+                    >
+                      <Eraser size={16} />
+                      {t('reportClear')}
+                    </button>
+                  )}
+                </>
+              )
+            : undefined
+        }
+      />
 
-                    return (
-                      <tr
-                        key={student.id}
-                        className={`${isDirty ? 'bg-orange-50 dark:bg-orange-900/10' : 'hover:bg-gray-50 dark:hover:bg-gray-800/50'} transition-colors`}
-                      >
-                        {/* Student name */}
-                        <td className="px-4 py-3">
-                          <div className="flex items-center gap-2.5">
-                            {student.photo_url ? (
-                              <img
-                                src={student.photo_url}
-                                alt={student.full_name}
-                                className="w-8 h-8 rounded-full object-cover shrink-0"
-                              />
-                            ) : (
-                              <div className="w-8 h-8 rounded-full bg-kinder-orange flex items-center justify-center text-white text-xs font-bold shrink-0">
-                                {student.full_name.charAt(0)}
-                              </div>
-                            )}
-                            <span className="text-sm font-medium text-gray-900 dark:text-white whitespace-nowrap">
-                              {student.full_name}
-                            </span>
-                          </div>
-                        </td>
-
-                        {/* Mood */}
-                        <td className="px-4 py-3">
-                          <MoodPicker
-                            value={mood}
-                            onChange={(m) => setPendingChange(student.id, { mood: m })}
-                          />
-                        </td>
-
-                        {/* Meals */}
-                        <td className="px-4 py-3 hidden sm:table-cell">
-                          <select
-                            value={meals ?? ''}
-                            onChange={(e) =>
-                              setPendingChange(student.id, {
-                                meals_eaten: (e.target.value || null) as DailyReport['meals_eaten'],
-                              })
-                            }
-                            className="text-xs border border-gray-200 dark:border-gray-700 rounded-lg px-2 py-1.5 bg-white dark:bg-gray-800 text-gray-700 dark:text-gray-300 focus:outline-none focus:ring-1 focus:ring-kinder-orange"
-                          >
-                            <option value="">—</option>
-                            {MEALS_OPTIONS.map((m) => (
-                              <option key={m} value={m}>
-                                {t(`meals${m.charAt(0).toUpperCase() + m.slice(1)}` as 'mealsAll')}
-                              </option>
-                            ))}
-                          </select>
-                        </td>
-
-                        {/* Nap */}
-                        <td className="px-4 py-3 hidden md:table-cell">
-                          <input
-                            type="number"
-                            min={0}
-                            max={480}
-                            value={nap ?? ''}
-                            onChange={(e) =>
-                              setPendingChange(student.id, {
-                                nap_minutes: e.target.value === '' ? null : Number(e.target.value),
-                              })
-                            }
-                            placeholder="—"
-                            className="w-16 text-xs border border-gray-200 dark:border-gray-700 rounded-lg px-2 py-1.5 bg-white dark:bg-gray-800 text-gray-700 dark:text-gray-300 focus:outline-none focus:ring-1 focus:ring-kinder-orange"
-                          />
-                        </td>
-
-                        {/* Toilet */}
-                        <td className="px-4 py-3 hidden md:table-cell">
-                          <input
-                            type="number"
-                            min={0}
-                            max={30}
-                            value={toilet ?? ''}
-                            onChange={(e) =>
-                              setPendingChange(student.id, {
-                                toilet_count: e.target.value === '' ? null : Number(e.target.value),
-                              })
-                            }
-                            placeholder="—"
-                            className="w-14 text-xs border border-gray-200 dark:border-gray-700 rounded-lg px-2 py-1.5 bg-white dark:bg-gray-800 text-gray-700 dark:text-gray-300 focus:outline-none focus:ring-1 focus:ring-kinder-orange"
-                          />
-                        </td>
-
-                        {/* Activity note */}
-                        <td className="px-4 py-3">
-                          <input
-                            type="text"
-                            value={note}
-                            onChange={(e) =>
-                              setPendingChange(student.id, {
-                                activity_note: e.target.value || null,
-                              })
-                            }
-                            placeholder={t('activityNote')}
-                            className="w-full min-w-[120px] text-xs border border-gray-200 dark:border-gray-700 rounded-lg px-2 py-1.5 bg-white dark:bg-gray-800 text-gray-700 dark:text-gray-300 focus:outline-none focus:ring-1 focus:ring-kinder-orange"
-                          />
-                        </td>
-                      </tr>
-                    )
-                  })}
-                </tbody>
-              </table>
-            </div>
-          )}
-        </div>
-      </fieldset>
-
-      {/* Pagination */}
-      {meta && meta.totalPages > 1 && (
-        <div className="flex items-center justify-between mt-4">
-          <button
-            onClick={() => setPage(Math.max(1, page - 1))}
-            disabled={page === 1}
-            className="px-4 py-2 text-sm font-medium text-gray-600 dark:text-gray-400 disabled:opacity-40 hover:text-kinder-orange transition-colors"
-          >
-            Previous
-          </button>
-          <span className="text-sm text-gray-500 dark:text-gray-400">
-            {page} / {meta.totalPages}
-          </span>
-          <button
-            onClick={() => setPage(Math.min(meta.totalPages, page + 1))}
-            disabled={page === meta.totalPages}
-            className="px-4 py-2 text-sm font-medium text-gray-600 dark:text-gray-400 disabled:opacity-40 hover:text-kinder-orange transition-colors"
-          >
-            Next
-          </button>
-        </div>
-      )}
+      <DeleteDialog
+        show={!!clearing}
+        itemName={clearing?.label}
+        onConfirm={() => {
+          const ids = clearing?.ids ?? []
+          setClearing(null)
+          if (ids.length) clearMutation.mutate(ids)
+        }}
+        onCancel={() => setClearing(null)}
+      />
+      <DiscardDialog
+        show={!!pendingSwitch}
+        onConfirm={() => {
+          pendingSwitch?.()
+          setPendingSwitch(null)
+        }}
+        onCancel={() => setPendingSwitch(null)}
+      />
     </div>
   )
 }
