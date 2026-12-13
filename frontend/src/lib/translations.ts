@@ -1394,6 +1394,26 @@ export const translations = {
     feePlanSection: 'Plan details',
     feePlanHelp:
       'A plan is a ready-made fee. Use it to raise the same fee for a class or the whole school in one go.',
+
+    // Enquiries table and entry page
+    inquiriesTotal: '{n} enquiries',
+    newInquiry: 'New enquiry',
+    editInquiry: 'Edit enquiry',
+    createInquiry: 'Add enquiry',
+    deleteInquiry: 'Delete enquiry',
+    inquiryNotFound: 'Enquiry not found',
+    backToInquiries: 'Back to enquiries',
+    inquiryChild: 'Child',
+    inquiryAge: 'Age',
+    inquiryMessageCol: 'Message',
+    inquiryReceived: 'Received',
+    inquiryCall: 'Call',
+    inquiryContactSection: 'Parent contact',
+    inquiryContactHelp: 'Who asked, and the number to call or WhatsApp back.',
+    inquiryChildHelp: 'The child the family wants a place for.',
+    inquiryFollowUpSection: 'Message and follow-up',
+    inquiryFollowUpHelp:
+      'What they asked. Move the status on as you call them back, enrol the child or close it.',
   },
 
   ms: {
@@ -2802,6 +2822,26 @@ export const translations = {
     feePlanSection: 'Butiran pelan',
     feePlanHelp:
       'Pelan ialah fi sedia ada. Gunakannya untuk mengenakan fi yang sama kepada satu kelas atau seluruh sekolah sekali gus.',
+
+    // Enquiries table and entry page
+    inquiriesTotal: '{n} pertanyaan',
+    newInquiry: 'Pertanyaan baharu',
+    editInquiry: 'Ubah pertanyaan',
+    createInquiry: 'Tambah pertanyaan',
+    deleteInquiry: 'Padam pertanyaan',
+    inquiryNotFound: 'Pertanyaan tidak dijumpai',
+    backToInquiries: 'Kembali ke pertanyaan',
+    inquiryChild: 'Anak',
+    inquiryAge: 'Umur',
+    inquiryMessageCol: 'Mesej',
+    inquiryReceived: 'Diterima',
+    inquiryCall: 'Panggil',
+    inquiryContactSection: 'Hubungan ibu bapa',
+    inquiryContactHelp: 'Siapa yang bertanya, dan nombor untuk dihubungi atau WhatsApp.',
+    inquiryChildHelp: 'Anak yang ingin didaftarkan oleh keluarga.',
+    inquiryFollowUpSection: 'Mesej dan susulan',
+    inquiryFollowUpHelp:
+      'Apa yang ditanya. Kemas kini status apabila anda menghubungi mereka, mendaftarkan anak atau menutupnya.',
   },
 } as const
 

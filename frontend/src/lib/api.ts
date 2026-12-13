@@ -311,11 +311,22 @@ export const inquiriesApi = {
       status?: string
       from?: string
       to?: string
+      sort?: string
+      order?: 'asc' | 'desc'
     } = {}
   ) =>
     api
       .get('/inquiries', { params: filters })
       .then((r) => r.data as PaginatedResponse<import('@/types').Inquiry>),
+  getById: (id: string) =>
+    api.get(`/inquiries/${id}`).then((r) => r.data as import('@/types').Inquiry),
+  create: (data: unknown) => api.post('/inquiries', data).then((r) => r.data),
+  update: (id: string, data: unknown) => api.put(`/inquiries/${id}`, data).then((r) => r.data),
+  delete: (id: string) => api.delete(`/inquiries/${id}`).then((r) => r.data),
+  bulkDelete: (ids: string[]) =>
+    api.post<{ updated: number }>('/inquiries/bulk-delete', { ids }).then((r) => r.data),
+  bulkStatus: (ids: string[], status: import('@/types').InquiryStatus) =>
+    api.post<{ updated: number }>('/inquiries/bulk-status', { ids, status }).then((r) => r.data),
   updateStatus: (id: string, status: string) =>
     api.put(`/inquiries/${id}/status`, { status }).then((r) => r.data),
 }

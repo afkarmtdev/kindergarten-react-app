@@ -58,6 +58,8 @@ Every admin listing uses one `DataTable`, and every add/edit form is a full page
 
 `Column` also takes `headerCell` (custom head content), `align: 'center'`, `wrap` (long text wraps) and `width` (Tailwind width classes). Put a thumbnail, an inline status select or a toggle in `cell`.
 
+**Changing a status in the row: `StatusSelect`** (`data-table/StatusSelect.tsx`): a chip that is a native select, so it works by keyboard and on phones. Render it in the status column's `cell` and in the phone row; fall back to `StatusChip` when the role may not edit. A phone row that holds one cannot be a `Link` (move Edit into `mobileActions`). Chip colours live in `data-table/chipTones.ts`.
+
 **More actions than fit as icons, or any action on phones: `RowMenu`** (`data-table/RowMenu.tsx`, items `{ icon, label, to | onClick, danger }`). Build the items once and render them in both `rowActions` (after one or two icon buttons) and `mobileActions` (everything, Edit included); `FeeRowActions` with its `variant` prop is the pattern. The panel is portalled to the body and fixed to the viewport, and closes on scroll or resize.
 
 When a module needs something these do not cover, add a prop to `DataTable`; never fork the table.
@@ -81,6 +83,7 @@ When a module needs something these do not cover, add a prop to `DataTable`; nev
 
 ## Change log
 
+- 2026-12-13: Inquiries converted. New: `StatusSelect` for a status change in the row, with the same mutation serving the bulk menu. A module with no add/edit popup still gets an entry page when its rows have fields worth correcting.
 - 2026-12-13: Fee plans converted (a card grid before): the smallest example of list plus entry page, with a row action that opens a dialog (Use plan).
 - 2026-12-13: Fees converted. New: `RowMenu` and the `mobileActions` prop (row actions on phones), totals in `footer`, a month input in `filters`, rows that cannot be ticked because money is against them. `StudentSearchPicker` moved to `components/ui/entry` for any form that picks a student. `PageHeader` actions wrap on phones (give the primary button `basis-full md:basis-auto`).
 - 2026-12-13: Parents converted: tabs on a derived state (portal access), children names from a nested select, entry page with a staged list of links.

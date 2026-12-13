@@ -92,7 +92,10 @@ const ArtWallPage = lazy(() =>
   import('@/pages/art-wall/ArtWallPage').then((m) => ({ default: m.ArtWallPage }))
 )
 const InquiriesPage = lazy(() =>
-  import('@/pages/InquiriesPage').then((m) => ({ default: m.InquiriesPage }))
+  import('@/pages/inquiries/InquiriesPage').then((m) => ({ default: m.InquiriesPage }))
+)
+const InquiryFormPage = lazy(() =>
+  import('@/pages/inquiry-form/InquiryFormPage').then((m) => ({ default: m.InquiryFormPage }))
 )
 const ParentsPage = lazy(() =>
   import('@/pages/parents/ParentsPage').then((m) => ({ default: m.ParentsPage }))
@@ -362,6 +365,17 @@ export default function App() {
                 <Route
                   path="inquiries"
                   element={adminPage(<InquiriesPage />, { module: 'inquiries' })}
+                />
+                <Route
+                  path="inquiries/new"
+                  element={adminPage(<InquiryFormPage />, {
+                    module: 'inquiries',
+                    action: 'create',
+                  })}
+                />
+                <Route
+                  path="inquiries/:id/edit"
+                  element={adminPage(<InquiryFormPage />, { module: 'inquiries', action: 'edit' })}
                 />
                 <Route path="parents" element={adminPage(<ParentsPage />, { module: 'parents' })} />
                 <Route

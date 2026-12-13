@@ -469,6 +469,20 @@ describe('inquiriesStore', () => {
     expect(s.dateTo).toBe('2026-06-30')
   })
 
+  test('newest first by default; setSort resets page to 1 and clearFilters keeps the sort', () => {
+    expect(useInquiriesStore.getState()).toMatchObject({ sort: 'created_at', order: 'desc' })
+    useInquiriesStore.getState().setPage(3)
+    useInquiriesStore.getState().setSort('parent_name', 'asc')
+    expect(useInquiriesStore.getState()).toMatchObject({
+      sort: 'parent_name',
+      order: 'asc',
+      page: 1,
+    })
+    useInquiriesStore.getState().clearFilters()
+    expect(useInquiriesStore.getState().sort).toBe('parent_name')
+    useInquiriesStore.getState().setSort('created_at', 'desc')
+  })
+
   test('clearFilters resets everything', () => {
     useInquiriesStore.getState().setSearch('test')
     useInquiriesStore.getState().setStatusFilter('closed')

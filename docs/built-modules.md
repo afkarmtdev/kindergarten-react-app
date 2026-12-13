@@ -64,8 +64,8 @@ Parent-facing portal with separate auth. Parents log in with Access Code + 6-dig
 
 Public enrollment enquiry form on the landing page + admin ticket system.
 
-- Backend: `inquiries.ts` (public POST, rate-limited 5/IP/10min) + `inquiriesAdmin.ts` (authenticated GET with status/date filters, PUT /:id/status)
-- Frontend: `InquiryForm.tsx` (landing page) + `InquiriesPage.tsx` (admin table, 20/page, status tabs, date range filters, inline status dropdown)
+- Backend: `inquiries.ts` (public POST, rate-limited 5/IP/10min) + `inquiriesAdmin.ts` (authenticated list with sort and status/date filters, create, update, delete, bulk status and bulk delete, PUT /:id/status)
+- Frontend: `InquiryForm.tsx` (landing page) + `pages/inquiries/InquiriesPage.tsx` (shared DataTable, status tabs, date range, inline and bulk status, export, bulk delete) + `pages/inquiry-form/InquiryFormPage.tsx` (add/edit)
 - Status flow: `new` → `contacted` → `enrolled` / `closed`
 - WhatsApp deep link on each row for quick parent follow-up
 - DB: `inquiries` table has `status TEXT DEFAULT 'new'` with CHECK constraint

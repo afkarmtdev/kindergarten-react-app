@@ -20,7 +20,7 @@ kindergarten-app/
 │       │   ├── artWall.ts           # CRUD + /by-student/:studentId; public endpoint in index.ts
 │       │   ├── parents.ts           # CRUD + paginated GET (?search, portal, sort, order), POST /bulk-delete, link/unlink students, access code, PIN, portal access management
 │       │   ├── inquiries.ts         # Public POST (rate-limited 5/IP/10min) — enrollment enquiries
-│       │   ├── inquiriesAdmin.ts    # Authenticated GET (paginated list) + PUT /:id/status for admin review
+│       │   ├── inquiriesAdmin.ts    # Admin list (sort, filters), one, create, update, delete, PUT /:id/status, POST /bulk-status and /bulk-delete
 │       │   ├── parentAuth.ts        # POST /api/portal/login (public), /logout — access code + PIN auth, issues JWT
 │       │   ├── portal.ts            # GET /api/portal/me|attendance|fees|announcements|daily-reports|portfolio — parent-auth protected
 │       │   ├── dailyReports.ts      # GET/?date&class_id, PUT/:studentId/:date (upsert), DELETE/:id
@@ -150,7 +150,7 @@ kindergarten-app/
 │       │   ├── fee-plans/FeePlansPage.tsx  # Fee plans DataTable (sort, type filter, export, bulk delete, "Use plan"); entry page in fee-plan-form/
 │       │   ├── FeeStatementPage.tsx   # /admin/fees/statement/:studentId — annual printable statement + ledger toggle
 │       │   ├── AnnualReportPage.tsx   # /admin/fees/annual-report — school-wide annual financial summary
-│       │   ├── InquiriesPage.tsx      # Table, 20/page, search — admin view of enrollment enquiries
+│       │   ├── inquiries/InquiriesPage.tsx # Enquiries DataTable (inline and bulk status, export, bulk delete); entry page in inquiry-form/
 │       │   ├── daily-reports/
 │       │   │   └── DailyReportsPage.tsx # Date picker + class filter; inline mood/meals/nap/toilet/note per student; Save All
 │       │   ├── portfolio/
@@ -176,7 +176,7 @@ kindergarten-app/
 │       │   ├── testimonialsStore.ts  # page, search
 │       │   ├── dailyReportsStore.ts  # selectedDate, classFilter, page, pendingChanges
 │       │   ├── artWallStore.ts       # page, search
-│       │   ├── inquiriesStore.ts     # page, search
+│       │   ├── inquiriesStore.ts     # page, search, statusFilter, dateFrom, dateTo, sort, order
 │       │   └── settingsStore.ts      # darkMode (bool), lang ('en'|'ms'), persisted to localStorage
 │       ├── components/
 │       │   ├── ui/
