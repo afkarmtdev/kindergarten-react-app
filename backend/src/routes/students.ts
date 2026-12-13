@@ -1,4 +1,5 @@
 import { Hono } from 'hono'
+import type { PermissionModule } from '@kindergarten/types'
 import { zValidator } from '@hono/zod-validator'
 import { z } from 'zod'
 import { supabase } from '../db/supabase'
@@ -338,10 +339,17 @@ students.get('/:id/timeline', zValidator('query', timelineSchema), async (c) => 
     [attendanceQ, portfolioQ, artWallQ, feesQ, reportsQ, dailyQ, incidentsQ]
   )
 
-  // Normalize into unified events (push order = source order for same-day events)
+  // Normalize into unified events (push order = source order for same-day events).
+  // Each source shows only if the viewer's role can see that module.
+  const see = (module: PermissionModule) => {
+    const access = c.get('staffAccess')
+    return !access || access.is_superadmin || access.permissions[module].view
+  }
+  const rows = <T>(module: PermissionModule, result: { data: T[] | null }) =>
+    see(module) ? (result.data ?? []) : []
   const events: TimelineEvent[] = []
 
-  for (const r of attendance.data ?? []) {
+  for (const r of rows('attendance', attendance)) {
     events.push({
       type: 'attendance',
       date: r.date,
@@ -350,7 +358,7 @@ students.get('/:id/timeline', zValidator('query', timelineSchema), async (c) => 
     })
   }
 
-  for (const r of portfolio.data ?? []) {
+  for (const r of rows('portfolio', portfolio)) {
     const domain = (r.domain as string).replace(/_/g, ' ')
     events.push({
       type: 'portfolio',
@@ -360,7 +368,7 @@ students.get('/:id/timeline', zValidator('query', timelineSchema), async (c) => 
     })
   }
 
-  for (const r of artWall.data ?? []) {
+  for (const r of rows('art_wall', artWall)) {
     events.push({
       type: 'artwork',
       date: r.artwork_date ?? String(r.created_at ?? '').slice(0, 10),
@@ -369,7 +377,7 @@ students.get('/:id/timeline', zValidator('query', timelineSchema), async (c) => 
     })
   }
 
-  for (const r of fees.data ?? []) {
+  for (const r of rows('fees', fees)) {
     events.push({
       type: 'fee_payment',
       date: (r.paid_at as string).slice(0, 10),
@@ -378,7 +386,7 @@ students.get('/:id/timeline', zValidator('query', timelineSchema), async (c) => 
     })
   }
 
-  for (const r of reports.data ?? []) {
+  for (const r of rows('portfolio', reports)) {
     events.push({
       type: 'report_card',
       date: (r.generated_at as string).slice(0, 10),
@@ -387,7 +395,7 @@ students.get('/:id/timeline', zValidator('query', timelineSchema), async (c) => 
     })
   }
 
-  for (const r of daily.data ?? []) {
+  for (const r of rows('daily_reports', daily)) {
     const mood = r.mood ? ` - ${r.mood}` : ''
     events.push({
       type: 'daily_report',
@@ -397,7 +405,7 @@ students.get('/:id/timeline', zValidator('query', timelineSchema), async (c) => 
     })
   }
 
-  for (const r of incidentsResult.data ?? []) {
+  for (const r of rows('incidents', incidentsResult)) {
     const typeLabel = (r.type as string).replace(/_/g, ' ')
     events.push({
       type: 'incident',

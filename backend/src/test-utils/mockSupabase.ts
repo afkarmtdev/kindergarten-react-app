@@ -46,6 +46,17 @@ let authLoginResponse: AuthLoginResponse = {
 
 let authSignOutError: { message: string } | null = null
 
+type AdminResponse = { data: unknown; error: { message: string; code?: string } | null }
+const adminResponses: Record<string, AdminResponse> = {}
+
+/**
+ * Set what a `supabase.auth.admin.<method>()` call returns
+ * (listUsers, getUserById, generateLink, updateUserById).
+ */
+export function setAuthAdminResponse(method: string, response: AdminResponse) {
+  adminResponses[method] = response
+}
+
 /** Set what `supabase.auth.getUser()` returns. */
 export function setAuthGetUser(response: AuthUserResponse) {
   authGetUserResponse = response
@@ -89,6 +100,9 @@ export function clearMockResponses() {
     error: { message: 'Invalid credentials' },
   }
   authSignOutError = null
+  for (const key of Object.keys(adminResponses)) {
+    delete adminResponses[key]
+  }
 }
 
 function createMockChain(response: MockResponse) {
@@ -124,6 +138,7 @@ function createMockChain(response: MockResponse) {
 
   // .single() ends the chain and resolves to { data, error }
   chain.single = () => Promise.resolve({ data: response.data, error: response.error })
+  chain.maybeSingle = () => Promise.resolve({ data: response.data, error: response.error })
 
   // Makes the chain awaitable — resolves to { data, error, count }
   chain.then = (resolve: (value: unknown) => void, reject?: (reason: unknown) => void) =>
@@ -147,5 +162,15 @@ export const mockSupabase = {
     getUser: () => Promise.resolve(authGetUserResponse),
     signInWithPassword: () => Promise.resolve(authLoginResponse),
     signOut: () => Promise.resolve({ error: authSignOutError }),
+    admin: {
+      listUsers: () =>
+        Promise.resolve(adminResponses.listUsers ?? { data: { users: [] }, error: null }),
+      getUserById: () =>
+        Promise.resolve(adminResponses.getUserById ?? { data: { user: null }, error: null }),
+      generateLink: () =>
+        Promise.resolve(adminResponses.generateLink ?? { data: null, error: null }),
+      updateUserById: () =>
+        Promise.resolve(adminResponses.updateUserById ?? { data: { user: null }, error: null }),
+    },
   },
 }

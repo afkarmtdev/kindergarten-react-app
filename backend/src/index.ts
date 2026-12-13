@@ -52,8 +52,11 @@ import medicalProfiles from './routes/medicalProfiles'
 import incidents from './routes/incidents'
 import careers from './routes/careers'
 import careersAdmin from './routes/careersAdmin'
+import access from './routes/access'
+import permissions from './routes/permissions'
 import { authMiddleware } from './middleware/auth'
 import { parentMiddleware } from './middleware/parentAuth'
+import { permissionMiddleware } from './middleware/permission'
 import { supabase } from './db/supabase'
 import { logger } from './lib/logger'
 
@@ -215,6 +218,13 @@ app.use('/api/*', async (c, next) => {
   if (c.req.path.startsWith('/api/portal/')) return next()
   return authMiddleware(c, next)
 })
+// Then the role's grants (lib/accessRules.ts): 403 when the role may not do this
+app.use('/api/*', async (c, next) => {
+  if (c.req.path.startsWith('/api/portal/')) return next()
+  return permissionMiddleware(c, next)
+})
+app.route('/api/access', access)
+app.route('/api/permissions', permissions)
 app.route('/api/students', students)
 app.route('/api/attendance', attendance)
 app.route('/api/classes', classes)
