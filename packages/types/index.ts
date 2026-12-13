@@ -48,11 +48,19 @@ export interface AttendanceRecord extends AuditFields {
 
 export type ClassStatus = 'active' | 'graduated'
 
+/** Age level of a class batch, used to suggest where it moves in a new year. */
+export type ClassLevel = 4 | 5 | 6
+
+/** One batch: a class for one academic year (Rose 2026 and Rose 2027 are two rows). */
 export interface ClassRoom extends AuditFields {
   id: string
   name: string
   academic_year: string
   status: ClassStatus
+  level?: ClassLevel | null
+  /** The teacher's staff login, or null when the name was typed. */
+  teacher_id?: string | null
+  /** Always set: copied from the staff login when teacher_id is. */
   teacher_name: string
   capacity: number
   created_at: string
@@ -79,6 +87,48 @@ export interface Announcement extends AuditFields {
   is_pinned: boolean
   expires_at?: string
   created_at: string
+}
+
+/** A staff login that can be put in charge of a class batch. */
+export interface ClassTeacherOption {
+  id: string
+  full_name: string
+  role_name: string
+}
+
+export interface ClassYears {
+  /** The year the school is running now. */
+  current: string
+  /** Every year that has a batch, plus the current one, newest first. */
+  years: string[]
+}
+
+export type EnrolmentOutcome = 'promoted' | 'transferred' | 'graduated' | 'withdrawn'
+
+/** One stay in one class batch. ended_on null = the student is there now. */
+export interface StudentEnrolment {
+  id: string
+  class_id: string
+  class_name: string | null
+  academic_year: string | null
+  level: ClassLevel | null
+  started_on: string
+  ended_on: string | null
+  outcome: EnrolmentOutcome | null
+}
+
+/** Where a closing batch, or one student in it, goes: a keyword or a new-year batch id. */
+export interface RolloverPlan {
+  class_id: string
+  to: string
+  exceptions?: { student_id: string; to: string }[]
+}
+
+export interface RolloverResult {
+  moved: number
+  graduated: number
+  left: number
+  closed: number
 }
 
 // Frontend-only
@@ -307,6 +357,7 @@ export interface SchoolInfo {
   instagram_url: string
   principal_name: string
   registration_number: string
+  current_academic_year?: string | null
   landing_content: LandingContent | null
 }
 

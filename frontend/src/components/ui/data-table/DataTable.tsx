@@ -54,6 +54,35 @@ interface DataTableProps<T extends { id: string }> {
   onBulkDelete?: (ids: string[]) => void
   /** Module-specific bulk actions, e.g. a Change status menu */
   bulkActions?: (ctx: BulkContext) => ReactNode
+
+  // ── Per-module customisation (all optional) ───────────────────────────────
+  /** Force the tick boxes on or off. Default: on when there is a bulk action or an export */
+  selectable?: boolean
+  /** Rows that cannot be ticked (a paid fee, a system role). They are skipped by select all */
+  isRowSelectable?: (row: T) => boolean
+  /** Extra buttons on the right of the toolbar, before Columns (a month picker, Print, Reorder) */
+  toolbarActions?: ReactNode
+  /** Hide the Columns menu or the density toggle for a table too small to need them */
+  showColumnsMenu?: boolean
+  showDensity?: boolean
+  /** Whole row opens the record. Clicks on links, buttons and inputs inside the row are left alone */
+  onRowClick?: (row: T) => void
+  /** Extra classes for a row, e.g. dim a hidden or closed record */
+  rowClassName?: (row: T) => string
+  /** Totals or a note under the rows, above the pager */
+  footer?: ReactNode
+  /** False for a list that is not paged (one class, one day): no pager, no rows-per-page */
+  paginated?: boolean
+  /** Rows-per-page choices for this table */
+  limitOptions?: number[]
+}
+
+/** True when the click landed on something that handles its own click. */
+function isInteractive(target: EventTarget | null) {
+  return (
+    target instanceof Element &&
+    target.closest('a, button, input, select, textarea, label') !== null
+  )
 }
 
 export function DataTable<T extends { id: string }>({
@@ -79,6 +108,16 @@ export function DataTable<T extends { id: string }>({
   exportName,
   onBulkDelete,
   bulkActions,
+  selectable: selectableProp,
+  isRowSelectable,
+  toolbarActions,
+  showColumnsMenu = true,
+  showDensity = true,
+  onRowClick,
+  rowClassName,
+  footer,
+  paginated = true,
+  limitOptions,
 }: DataTableProps<T>) {
   const t = useT()
   const compact = useTablePrefsStore((s) => s.density === 'compact')
@@ -93,7 +132,9 @@ export function DataTable<T extends { id: string }>({
   const visible = columns.filter((c) => !hidden.has(c.id))
 
   // ── Selection ─────────────────────────────────────────────────────────────
-  const selectable = Boolean(onBulkDelete || bulkActions || fetchAll)
+  const selectable = selectableProp ?? Boolean(onBulkDelete || bulkActions || fetchAll)
+  const canSelect = (row: T) => !isRowSelectable || isRowSelectable(row)
+  const tickable = rows.filter(canSelect)
   const [selected, setSelected] = useState<Set<string>>(new Set())
   const [allMatching, setAllMatching] = useState(false)
   const [confirmDelete, setConfirmDelete] = useState(false)
@@ -118,17 +159,18 @@ export function DataTable<T extends { id: string }>({
     })
   }, [rows])
 
-  const pageAll = rows.length > 0 && rows.every((r) => selected.has(r.id))
+  const pageAll = tickable.length > 0 && tickable.every((r) => selected.has(r.id))
   const headerChecked = allMatching || pageAll
   const headerMixed = !headerChecked && rows.some((r) => selected.has(r.id))
   const count = allMatching ? total : selected.size
 
-  const toggleAll = () => (headerChecked ? clear() : setSelected(new Set(rows.map((r) => r.id))))
+  const toggleAll = () =>
+    headerChecked ? clear() : setSelected(new Set(tickable.map((r) => r.id)))
 
   // Functional update, so quick successive clicks never lose a tick
   const toggleRow = (id: string) => {
     setSelected((prev) => {
-      const next = allMatching ? new Set(rows.map((r) => r.id)) : new Set(prev)
+      const next = allMatching ? new Set(tickable.map((r) => r.id)) : new Set(prev)
       if (next.has(id)) next.delete(id)
       else next.add(id)
       return next
@@ -137,7 +179,7 @@ export function DataTable<T extends { id: string }>({
   }
 
   const getIds = async () =>
-    allMatching && fetchAll ? (await fetchAll()).map((r) => r.id) : [...selected]
+    allMatching && fetchAll ? (await fetchAll()).filter(canSelect).map((r) => r.id) : [...selected]
 
   // ── Export ────────────────────────────────────────────────────────────────
   const exportRows = async (onlySelected: boolean) => {
@@ -196,7 +238,10 @@ export function DataTable<T extends { id: string }>({
           count={count}
           total={total}
           allMatching={allMatching}
-          canSelectAllMatching={Boolean(fetchAll) && pageAll && total > rows.length}
+          canSelectAllMatching={
+            // With rows that cannot be ticked the total would overstate what is selected
+            Boolean(fetchAll) && !isRowSelectable && pageAll && total > rows.length
+          }
           onSelectAllMatching={() => setAllMatching(true)}
           onClear={clear}
           onExport={fetchAll ? () => void exportRows(true) : undefined}
@@ -210,6 +255,7 @@ export function DataTable<T extends { id: string }>({
           {filters}
           <div className="flex md:hidden w-full gap-2">
             <MobileSortSelect columns={columns} sort={sort} onSort={onSortChange} />
+            {toolbarActions}
             {fetchAll && (
               <button
                 type="button"
@@ -223,13 +269,16 @@ export function DataTable<T extends { id: string }>({
             )}
           </div>
           <div className="hidden md:flex ml-auto items-center gap-2">
-            <ColumnsMenu
-              columns={columns}
-              hidden={hidden}
-              onToggle={toggleColumn}
-              onReset={() => setHidden(tableId, null)}
-            />
-            <DensityToggle />
+            {toolbarActions}
+            {showColumnsMenu && (
+              <ColumnsMenu
+                columns={columns}
+                hidden={hidden}
+                onToggle={toggleColumn}
+                onReset={() => setHidden(tableId, null)}
+              />
+            )}
+            {showDensity && <DensityToggle />}
             {fetchAll && (
               <button
                 type="button"
@@ -291,29 +340,44 @@ export function DataTable<T extends { id: string }>({
                       return (
                         <tr
                           key={row.id}
+                          onClick={
+                            onRowClick
+                              ? (e) => {
+                                  if (!isInteractive(e.target)) onRowClick(row)
+                                }
+                              : undefined
+                          }
                           className={`group border-t border-gray-100 dark:border-gray-800 first:border-t-0 transition-colors ${
                             on
                               ? 'bg-wash-peach/60 dark:bg-kinder-orange/10'
                               : 'hover:bg-gray-50 dark:hover:bg-gray-800/40'
-                          }`}
+                          } ${onRowClick ? 'cursor-pointer' : ''} ${rowClassName?.(row) ?? ''}`}
                         >
                           {selectable && (
                             <td
                               className={`pl-4 pr-1 ${on ? 'shadow-[inset_3px_0_0_0_#FF6B35]' : ''}`}
                             >
-                              <TableCheckbox
-                                checked={on}
-                                onChange={() => toggleRow(row.id)}
-                                label={t('tableSelectRow')}
-                              />
+                              {canSelect(row) && (
+                                <TableCheckbox
+                                  checked={on}
+                                  onChange={() => toggleRow(row.id)}
+                                  label={t('tableSelectRow')}
+                                />
+                              )}
                             </td>
                           )}
                           {visible.map((c) => (
                             <td
                               key={c.id}
-                              className={`px-3 ${compact ? 'py-1.5' : 'py-3'} whitespace-nowrap ${
-                                c.align === 'right' ? 'text-right' : ''
-                              } ${c.className ?? ''}`}
+                              className={`px-3 ${compact ? 'py-1.5' : 'py-3'} ${
+                                c.wrap ? 'whitespace-normal break-words' : 'whitespace-nowrap'
+                              } ${
+                                c.align === 'right'
+                                  ? 'text-right'
+                                  : c.align === 'center'
+                                    ? 'text-center'
+                                    : ''
+                              } ${c.width ?? ''} ${c.className ?? ''}`}
                             >
                               {c.cell(row, { compact })}
                             </td>
@@ -353,19 +417,28 @@ export function DataTable<T extends { id: string }>({
                     return (
                       <li
                         key={row.id}
+                        onClick={
+                          onRowClick
+                            ? (e) => {
+                                if (!isInteractive(e.target)) onRowClick(row)
+                              }
+                            : undefined
+                        }
                         className={`flex items-start gap-3 px-4 py-3 border-t border-gray-100 dark:border-gray-800 first:border-t-0 ${
                           on
                             ? 'bg-wash-peach/60 dark:bg-kinder-orange/10 shadow-[inset_3px_0_0_0_#FF6B35]'
                             : ''
-                        }`}
+                        } ${onRowClick ? 'cursor-pointer' : ''} ${rowClassName?.(row) ?? ''}`}
                       >
                         {selectable && (
-                          <div className="pt-2.5">
-                            <TableCheckbox
-                              checked={on}
-                              onChange={() => toggleRow(row.id)}
-                              label={t('tableSelectRow')}
-                            />
+                          <div className="pt-2.5 w-5 shrink-0">
+                            {canSelect(row) && (
+                              <TableCheckbox
+                                checked={on}
+                                onChange={() => toggleRow(row.id)}
+                                label={t('tableSelectRow')}
+                              />
+                            )}
                           </div>
                         )}
                         <div className="flex-1 min-w-0">{mobileRow(row)}</div>
@@ -377,8 +450,15 @@ export function DataTable<T extends { id: string }>({
         )}
       </div>
 
-      {total > 0 && (
+      {footer && !empty && (
+        <div className="px-4 py-3 border-t border-gray-200 dark:border-gray-800 text-sm">
+          {footer}
+        </div>
+      )}
+
+      {paginated && total > 0 && (
         <TableFooter
+          limitOptions={limitOptions}
           page={page}
           totalPages={totalPages}
           total={total}

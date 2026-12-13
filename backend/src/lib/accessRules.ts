@@ -67,7 +67,12 @@ const SPECIAL_RULES: Rule[] = [
   // Classes
   rule('GET', '/classes', staff),
   rule('GET', '/classes/count', staff),
+  // The class pickers default to the current academic year
+  rule('GET', '/classes/years', staff),
   rule('POST', `/classes/${ID}/graduate`, can('classes', 'edit')),
+  // Moves students and closes last year's batches; creating the new batches is plain "create"
+  rule('POST', '/classes/rollover', can('classes', 'edit')),
+  rule('POST', '/classes/bulk-delete', can('classes', 'delete')),
 
   // Fees
   rule('POST', '/fees/generate', can('fees', 'create')),

@@ -13,6 +13,7 @@ import { generateNextNumber } from './documentNumbering'
 import { auditCreate, auditUpdate, auditDelete } from '../lib/audit'
 import { logger } from '../lib/logger'
 import { activeParent, type ParentLink } from '../lib/parentLinks'
+import { batchLabel, batchOn, loadEnrolmentSpans } from '../lib/enrolments'
 
 // Flatten nested classrooms + parent_students joins on a student sub-object
 function flattenStudentClass(
@@ -34,6 +35,30 @@ function flattenStudentClass(
 }
 
 type StudentSubrow = Parameters<typeof flattenStudentClass>[0]
+
+type FeeRow = Record<string, unknown> & {
+  student_id?: string | null
+  due_date?: string | null
+  created_at?: string | null
+  students?: StudentSubrow
+}
+
+/** The day a fee record belongs to: when it is due, else when it was raised. */
+const feeDay = (r: FeeRow) => r.due_date ?? (r.created_at ?? '').slice(0, 10)
+
+/**
+ * Flattens each record's student and sets class_name to the batch the student was in on
+ * the record's day, so a 2026 receipt reprinted in 2027 still says the 2026 class. A
+ * student with no recorded history keeps the current class.
+ */
+async function withBatchOnDate<T extends FeeRow>(rows: T[]) {
+  const spans = await loadEnrolmentSpans(rows.map((r) => r.student_id ?? ''))
+  return rows.map((r) => {
+    const student = flattenStudentClass(r.students)
+    const label = batchLabel(batchOn(spans.get(r.student_id ?? '') ?? [], feeDay(r)))
+    return { ...r, students: student && label ? { ...student, class_name: label } : student }
+  })
+}
 
 // ── Zod schemas ───────────────────────────────────────────────────────────────
 const feeTypeEnum = z.enum(['tuition', 'activity', 'uniform', 'registration', 'other'])
@@ -267,11 +292,14 @@ fees.get('/export', async (c) => {
 
   const header =
     'Student Name,Class,Type,Description,Due Date,Amount Owed,Discount,Amount Paid,Status,Receipt Number'
+  const spans = await loadEnrolmentSpans((data ?? []).map((r) => r.student_id))
   const rows = (data ?? []).map((r) => {
     const s = r.students as { full_name?: string; classrooms?: { name?: string } | null } | null
+    // The class on the fee's own date; the current class when no history is recorded
+    const then = batchOn(spans.get(r.student_id) ?? [], feeDay(r))
     return [
       csvStr(s?.full_name),
-      csvStr(s?.classrooms?.name),
+      csvStr(then?.class_name ?? s?.classrooms?.name),
       csvStr(r.type),
       csvStr(r.description),
       csvStr(r.due_date),
@@ -321,8 +349,14 @@ fees.get('/statement/:studentId', async (c) => {
   }
 
   const total_paid = (records ?? []).reduce((s, r) => s + Number(r.amount_paid), 0)
+  // A statement for a past year names the class of that year, not today's
+  const flat = flattenStudentClass(student as StudentSubrow)
+  const today = new Date().toISOString().slice(0, 10)
+  const yearEnd = `${year}-12-31`
+  const spans = await loadEnrolmentSpans(flat ? [studentId] : [])
+  const then = batchLabel(batchOn(spans.get(studentId) ?? [], yearEnd < today ? yearEnd : today))
   return c.json({
-    student: flattenStudentClass(student as StudentSubrow),
+    student: flat && then ? { ...flat, class_name: then } : flat,
     records: records ?? [],
     year,
     total_paid,
@@ -433,10 +467,7 @@ fees.get('/', zValidator('query', listSchema), async (c) => {
     return c.json({ error: 'Failed to fetch fee records' }, 500)
   }
   return c.json({
-    data: (data ?? []).map((r) => ({
-      ...r,
-      students: flattenStudentClass(r.students as StudentSubrow),
-    })),
+    data: await withBatchOnDate((data ?? []) as FeeRow[]),
     meta: { total: count ?? 0, page, limit, totalPages: Math.ceil((count ?? 0) / limit) },
   })
 })
@@ -457,10 +488,8 @@ fees.post('/', zValidator('json', recordSchema), async (c) => {
     logger.error({ error: error.message }, 'Failed to create fee record')
     return c.json({ error: 'Failed to create fee record' }, 500)
   }
-  return c.json(
-    { ...data, students: flattenStudentClass((data as { students?: StudentSubrow })?.students) },
-    201
-  )
+  const [created] = await withBatchOnDate([data as FeeRow])
+  return c.json(created, 201)
 })
 
 // GET /api/fees/class-sheet?class_name=...&month=YYYY-MM
@@ -795,11 +824,9 @@ fees.get('/:id', async (c) => {
     .eq('id', id)
     .is('deleted_at', null)
     .single()
-  if (error) return c.json({ error: 'Fee record not found' }, 404)
-  return c.json({
-    ...data,
-    students: flattenStudentClass((data as { students?: StudentSubrow })?.students),
-  })
+  if (error || !data) return c.json({ error: 'Fee record not found' }, 404)
+  const [record] = await withBatchOnDate([data as FeeRow])
+  return c.json(record)
 })
 
 // PUT /api/fees/:id/payment
@@ -859,11 +886,8 @@ fees.put('/:id/payment', zValidator('json', paymentSchema), async (c) => {
     logger.error({ error: error.message }, 'Failed to record payment')
     return c.json({ error: 'Failed to record payment' }, 500)
   }
-  return c.json({
-    ...data,
-    students: flattenStudentClass((data as { students?: StudentSubrow })?.students),
-    this_payment: amount,
-  })
+  const [paid] = await withBatchOnDate([data as FeeRow])
+  return c.json({ ...paid, this_payment: amount })
 })
 
 // GET /api/fees/:id/proof-url — generate a signed URL for the payment proof
@@ -934,10 +958,8 @@ fees.put(
       logger.error({ error: error.message }, 'Failed to update fee record')
       return c.json({ error: 'Failed to update fee record' }, 500)
     }
-    return c.json({
-      ...data,
-      students: flattenStudentClass((data as { students?: StudentSubrow })?.students),
-    })
+    const [updated] = await withBatchOnDate([data as FeeRow])
+    return c.json(updated)
   }
 )
 

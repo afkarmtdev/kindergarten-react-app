@@ -10,6 +10,7 @@ import { usePageTitle } from '@/hooks/usePageTitle'
 import { useCan } from '@/hooks/useAccess'
 import { type Status } from './constants'
 import { StudentInfoCard } from './components/StudentInfoCard'
+import { ClassHistoryCard } from './components/ClassHistoryCard'
 import { AttendanceHeatmap } from './components/AttendanceHeatmap'
 import { StudentArtwork } from './components/StudentArtwork'
 import { AttendanceHistoryTable } from './components/AttendanceHistoryTable'
@@ -165,6 +166,8 @@ export function StudentProfilePage() {
             onEdit={openEdit}
             showStats={canAttendance.view}
           />
+
+          {canStudents.view && <ClassHistoryCard studentId={s.id} />}
 
           {canAttendance.view && <AttendanceHeatmap studentId={s.id} />}
 

@@ -419,6 +419,48 @@ students.get('/:id/timeline', zValidator('query', timelineSchema), async (c) => 
 })
 
 // GET single student
+// GET /:id/enrolments — every class batch the student has been in, newest first.
+// Rows are written by the students_sync_enrolment trigger, never by the API.
+students.get('/:id/enrolments', async (c) => {
+  const { id } = c.req.param()
+  if (!isValidUUID(id)) return c.json({ error: 'Invalid ID' }, 400)
+
+  const { data, error } = await supabase
+    .from('student_enrolments')
+    .select('id, class_id, started_on, ended_on, outcome, classrooms(name, academic_year, level)')
+    .eq('student_id', id)
+    .is('deleted_at', null)
+    .order('started_on', { ascending: false })
+    .order('created_at', { ascending: false })
+
+  if (error) {
+    logger.error({ error: error.message }, 'Failed to fetch enrolments')
+    return c.json({ error: 'Failed to fetch enrolments' }, 500)
+  }
+
+  type Batch = { name: string; academic_year: string; level: number | null }
+  type Row = {
+    id: string
+    class_id: string
+    started_on: string
+    ended_on: string | null
+    outcome: string | null
+    classrooms: Batch | Batch[] | null
+  }
+  const rows = (data ?? []) as Row[]
+  return c.json({
+    data: rows.map(({ classrooms, ...row }) => {
+      const batch = Array.isArray(classrooms) ? (classrooms[0] ?? null) : classrooms
+      return {
+        ...row,
+        class_name: batch?.name ?? null,
+        academic_year: batch?.academic_year ?? null,
+        level: batch?.level ?? null,
+      }
+    }),
+  })
+})
+
 students.get('/:id', async (c) => {
   const { id } = c.req.param()
   if (!isValidUUID(id)) return c.json({ error: 'Invalid ID' }, 400)

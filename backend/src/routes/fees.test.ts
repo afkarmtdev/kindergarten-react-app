@@ -1142,3 +1142,58 @@ describe('Fee Records — DELETE /:id paid/partial record', () => {
     expect(json.error).toContain('Only unpaid')
   })
 })
+
+// ── Class shown on a fee record: the batch on the fee's date ─────────────────
+
+describe('Fee Records — class on the fee date', () => {
+  const record = {
+    id: 'fee-1',
+    student_id: 's1',
+    due_date: '2026-03-01',
+    created_at: '2026-02-20T00:00:00Z',
+    students: { full_name: 'Ali', classrooms: { name: 'Lily', academic_year: '2027' } },
+  }
+  const history = [
+    {
+      student_id: 's1',
+      started_on: '2026-01-05',
+      created_at: '2026-01-05T00:00:00Z',
+      classrooms: { name: 'Rose', academic_year: '2026' },
+    },
+    {
+      student_id: 's1',
+      started_on: '2027-01-04',
+      created_at: '2027-01-04T00:00:00Z',
+      classrooms: { name: 'Lily', academic_year: '2027' },
+    },
+  ]
+
+  test('a 2026 fee names the 2026 class after the student moved up', async () => {
+    setMockResponse('fee_records', { data: record, error: null })
+    setMockResponse('student_enrolments', { data: history, error: null })
+
+    const json = await (await fees.request('/fee-1')).json()
+    expect(json.students.class_name).toBe('Rose (2026)')
+  })
+
+  test('with no recorded history it keeps the current class', async () => {
+    setMockResponse('fee_records', { data: record, error: null })
+
+    const json = await (await fees.request('/fee-1')).json()
+    expect(json.students.class_name).toBe('Lily (2027)')
+  })
+
+  test('the list uses each record own date', async () => {
+    setMockResponse('fee_records', {
+      data: [record, { ...record, id: 'fee-2', due_date: '2027-02-01' }],
+      error: null,
+      count: 2,
+    })
+    setMockResponse('student_enrolments', { data: history, error: null })
+
+    const json = await (await fees.request('/')).json()
+    expect(
+      json.data.map((r: { students: { class_name: string } }) => r.students.class_name)
+    ).toEqual(['Rose (2026)', 'Lily (2027)'])
+  })
+})

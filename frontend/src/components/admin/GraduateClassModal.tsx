@@ -129,6 +129,7 @@ export function GraduateClassModal({ open, classroom, onClose }: GraduateClassMo
 
         {/* Body */}
         <div className="p-6 overflow-y-auto flex-1">
+          <p className="text-xs text-gray-500 dark:text-gray-400 mb-4">{t('closeClassHelp')}</p>
           {studentsLoading ? (
             <div className="space-y-3">
               {Array.from({ length: 5 }).map((_, i) => (

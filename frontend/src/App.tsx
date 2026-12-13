@@ -48,7 +48,15 @@ const AttendancePage = lazy(() =>
   import('@/pages/attendance/AttendancePage').then((m) => ({ default: m.AttendancePage }))
 )
 const ClassesPage = lazy(() =>
-  import('@/pages/ClassesPage').then((m) => ({ default: m.ClassesPage }))
+  import('@/pages/classes/ClassesPage').then((m) => ({ default: m.ClassesPage }))
+)
+const ClassFormPage = lazy(() =>
+  import('@/pages/class-form/ClassFormPage').then((m) => ({ default: m.ClassFormPage }))
+)
+const ClassRolloverPage = lazy(() =>
+  import('@/pages/class-rollover/ClassRolloverPage').then((m) => ({
+    default: m.ClassRolloverPage,
+  }))
 )
 const GalleryPage = lazy(() =>
   import('@/pages/GalleryPage').then((m) => ({ default: m.GalleryPage }))
@@ -291,6 +299,18 @@ export default function App() {
                   element={adminPage(<AttendancePage />, { module: 'attendance' })}
                 />
                 <Route path="classes" element={adminPage(<ClassesPage />, { module: 'classes' })} />
+                <Route
+                  path="classes/new"
+                  element={adminPage(<ClassFormPage />, { module: 'classes', action: 'create' })}
+                />
+                <Route
+                  path="classes/:id/edit"
+                  element={adminPage(<ClassFormPage />, { module: 'classes', action: 'edit' })}
+                />
+                <Route
+                  path="classes/new-year"
+                  element={adminPage(<ClassRolloverPage />, { module: 'classes', action: 'edit' })}
+                />
                 <Route path="gallery" element={adminPage(<GalleryPage />, { module: 'gallery' })} />
                 <Route
                   path="art-wall"

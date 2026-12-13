@@ -76,6 +76,11 @@ describe('resolveRequirement: actions that do not follow the method', () => {
     ['POST', '/attendance', 'attendance', 'edit'],
     ['POST', '/attendance/bulk', 'attendance', 'edit'],
     ['POST', `/classes/${ID}/graduate`, 'classes', 'edit'],
+    ['POST', '/classes/rollover', 'classes', 'edit'],
+    ['POST', '/classes/bulk-delete', 'classes', 'delete'],
+    ['POST', '/classes/copy-year', 'classes', 'create'],
+    ['GET', '/classes/teachers', 'classes', 'view'],
+    ['GET', `/students/${ID}/enrolments`, 'students', 'view'],
     ['POST', '/fees/generate', 'fees', 'create'],
     ['PUT', `/fees/${ID}/payment`, 'fees', 'edit'],
     ['POST', `/parents/${ID}/access-code`, 'parents', 'edit'],
@@ -96,6 +101,7 @@ describe('resolveRequirement: actions that do not follow the method', () => {
       '/students/count',
       '/classes',
       '/classes/count',
+      '/classes/years',
       '/school-info',
     ]) {
       expect(resolveRequirement('GET', path)).toEqual({ kind: 'staff' })

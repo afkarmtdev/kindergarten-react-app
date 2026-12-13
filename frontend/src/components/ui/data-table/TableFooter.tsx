@@ -2,7 +2,7 @@ import { ChevronDown, ChevronLeft, ChevronRight } from 'lucide-react'
 import { useT } from '@/hooks/useT'
 import { pageItems } from '@/lib/pageItems'
 
-const LIMIT_OPTIONS = [12, 25, 50, 100]
+const DEFAULT_LIMIT_OPTIONS = [12, 25, 50, 100]
 
 interface TableFooterProps {
   page: number
@@ -12,6 +12,8 @@ interface TableFooterProps {
   rowCount: number
   onPageChange: (page: number) => void
   onLimitChange: (limit: number) => void
+  /** Rows-per-page choices; the current limit is added when it is not one of them */
+  limitOptions?: number[]
 }
 
 export function TableFooter({
@@ -22,8 +24,10 @@ export function TableFooter({
   rowCount,
   onPageChange,
   onLimitChange,
+  limitOptions = DEFAULT_LIMIT_OPTIONS,
 }: TableFooterProps) {
   const t = useT()
+  const options = [...new Set([...limitOptions, limit])].sort((a, b) => a - b)
   const from = total === 0 ? 0 : (page - 1) * limit + 1
   const to = (page - 1) * limit + rowCount
   const navButton =
@@ -43,7 +47,7 @@ export function TableFooter({
               onChange={(e) => onLimitChange(Number(e.target.value))}
               className="h-8 pl-2.5 pr-7 rounded-lg border-2 border-gray-200 dark:border-gray-700 bg-white dark:bg-gray-900 font-bold text-gray-800 dark:text-gray-100 appearance-none cursor-pointer focus:outline-none focus:border-kinder-orange"
             >
-              {LIMIT_OPTIONS.map((n) => (
+              {options.map((n) => (
                 <option key={n} value={n}>
                   {n}
                 </option>

@@ -63,6 +63,11 @@ const schoolInfoSchema = z.object({
   instagram_url: z.string().url().or(z.literal('')).optional().default(''),
   principal_name: z.string().max(200).optional().default(''),
   registration_number: z.string().max(100).optional().default(''),
+  // Left out by forms that do not show it, so saving them never clears the year
+  current_academic_year: z
+    .string()
+    .regex(/^\d{4}$/)
+    .optional(),
 })
 
 // ── GET /api/school-info ──────────────────────────────────────────────────────

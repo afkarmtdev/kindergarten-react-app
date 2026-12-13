@@ -159,6 +159,27 @@ describe('classesStore', () => {
     expect(useClassesStore.getState().statusFilter).toBe('active')
   })
 
+  test('follows the current year until one is picked; picking sets the status too', () => {
+    expect(useClassesStore.getState().yearFilter).toBeNull()
+    useClassesStore.getState().setPage(4)
+    useClassesStore.getState().setYearFilter('2025', '')
+    const s = useClassesStore.getState()
+    expect(s.yearFilter).toBe('2025')
+    expect(s.statusFilter).toBe('')
+    expect(s.page).toBe(1)
+  })
+
+  test('sorts by name and setSort resets page to 1', () => {
+    expect(useClassesStore.getState().sort).toBe('name')
+    expect(useClassesStore.getState().order).toBe('asc')
+    useClassesStore.getState().setPage(3)
+    useClassesStore.getState().setSort('capacity', 'desc')
+    const s = useClassesStore.getState()
+    expect(s.sort).toBe('capacity')
+    expect(s.order).toBe('desc')
+    expect(s.page).toBe(1)
+  })
+
   test('setSearch resets page to 1', () => {
     useClassesStore.getState().setPage(3)
     useClassesStore.getState().setSearch('Rose')

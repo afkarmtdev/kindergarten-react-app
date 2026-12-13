@@ -102,10 +102,20 @@ export function StudentFormPage() {
 
   const { data: classesData } = useQuery({
     queryKey: ['classes', { page: 1, search: '', status: 'active' }],
-    queryFn: () => classesApi.getAll({ limit: 50, status: 'active' }),
+    queryFn: () => classesApi.getAll({ limit: 100, status: 'active' }),
     staleTime: 60_000,
   })
-  const classes = classesData?.data ?? []
+  const { data: yearsData } = useQuery({
+    queryKey: ['classes', 'years'],
+    queryFn: classesApi.getYears,
+    staleTime: 60_000,
+  })
+  // Open batches of the running year and any later one (early intake), grouped by year
+  const currentYear = yearsData?.current ?? ''
+  const classes = (classesData?.data ?? [])
+    .filter((c) => c.academic_year >= currentYear)
+    .sort((a, b) => a.academic_year.localeCompare(b.academic_year) || a.name.localeCompare(b.name))
+  const classYears = [...new Set(classes.map((c) => c.academic_year))]
 
   // Fill the form once per record, so a background refetch never wipes typing
   useEffect(() => {
@@ -347,10 +357,16 @@ export function StudentFormPage() {
                 {currentClassMissing && student?.class_id && (
                   <option value={student.class_id}>{student.class_name}</option>
                 )}
-                {classes.map((c) => (
-                  <option key={c.id} value={c.id}>
-                    {c.name} ({c.academic_year})
-                  </option>
+                {classYears.map((year) => (
+                  <optgroup key={year} label={t('classYearGroup', { year })}>
+                    {classes
+                      .filter((c) => c.academic_year === year)
+                      .map((c) => (
+                        <option key={c.id} value={c.id}>
+                          {c.name} ({c.academic_year})
+                        </option>
+                      ))}
+                  </optgroup>
                 ))}
               </select>
               <ChevronDown

@@ -653,3 +653,296 @@ describe('POST /:id/graduate — edge cases', () => {
     expect(json.error).toBe('Class not found')
   })
 })
+
+// ── Batches: years, teachers, copy to a new year, rollover ───────────────────
+
+const TEACHER = '00000000-0000-0000-0000-0000000000c1'
+const CLASS_A = '00000000-0000-0000-0000-0000000000a1'
+const CLASS_B = '00000000-0000-0000-0000-0000000000a2'
+const CLASS_NEW = '00000000-0000-0000-0000-0000000000b1'
+const STUDENT = '00000000-0000-0000-0000-0000000000d1'
+
+const post = (path: string, body: unknown) =>
+  classes.request(path, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify(body),
+  })
+
+describe('GET /years — current year and years with a batch', () => {
+  test('uses the saved year and lists every batch year, newest first', async () => {
+    setMockResponse('school_info', { data: { current_academic_year: '2026' }, error: null })
+    setMockResponse('classrooms', {
+      data: [
+        { academic_year: '2025', status: 'graduated' },
+        { academic_year: '2026', status: 'active' },
+        { academic_year: '2027', status: 'active' },
+      ],
+      error: null,
+    })
+
+    const res = await classes.request('/years')
+    expect(res.status).toBe(200)
+    expect(await res.json()).toEqual({ current: '2026', years: ['2027', '2026', '2025'] })
+  })
+
+  test('falls back to the newest active batch when no year is saved', async () => {
+    setMockResponse('school_info', { data: null, error: { message: 'column does not exist' } })
+    setMockResponse('classrooms', {
+      data: [{ academic_year: '2026', status: 'active' }],
+      error: null,
+    })
+
+    const json = await (await classes.request('/years')).json()
+    expect(json.current).toBe('2026')
+  })
+
+  test('returns 500 when the batches cannot be read', async () => {
+    setMockResponse('classrooms', { data: null, error: { message: 'down' } })
+    const res = await classes.request('/years')
+    expect(res.status).toBe(500)
+    expect((await res.json()).error).toBe('Failed to fetch class years')
+  })
+})
+
+describe('GET /teachers — staff logins for the teacher picker', () => {
+  test('lists named logins with a live role', async () => {
+    setMockResponse('staff_accounts', {
+      data: [
+        { user_id: 'u1', full_name: 'Cikgu Aina', roles: { name: 'Teacher', deleted_at: null } },
+        { user_id: 'u2', full_name: null, roles: { name: 'Teacher', deleted_at: null } },
+        {
+          user_id: 'u3',
+          full_name: 'Old Role',
+          roles: [{ name: 'Gone', deleted_at: '2026-01-01' }],
+        },
+        { user_id: 'u4', full_name: ' Puan Siti ', roles: [{ name: 'Staff', deleted_at: null }] },
+      ],
+      error: null,
+    })
+
+    const res = await classes.request('/teachers')
+    expect(res.status).toBe(200)
+    expect((await res.json()).data).toEqual([
+      { id: 'u1', full_name: 'Cikgu Aina', role_name: 'Teacher' },
+      { id: 'u4', full_name: 'Puan Siti', role_name: 'Staff' },
+    ])
+  })
+
+  test('returns a generic 500', async () => {
+    setMockResponse('staff_accounts', { data: null, error: { message: 'secret detail' } })
+    const res = await classes.request('/teachers')
+    expect(res.status).toBe(500)
+    expect((await res.json()).error).toBe('Failed to fetch teachers')
+  })
+})
+
+describe('GET / — year filter', () => {
+  test('accepts a four digit year and rejects anything else', async () => {
+    setMockResponse('classrooms', { data: [], error: null, count: 0 })
+    expect((await classes.request('/?year=2027')).status).toBe(200)
+    expect((await classes.request('/?year=')).status).toBe(200)
+    expect((await classes.request('/?year=27')).status).toBe(400)
+  })
+})
+
+describe('POST / — teacher and level', () => {
+  const base = { name: 'Daisy', academic_year: '2026', capacity: 20 }
+
+  test('needs a staff login or a typed name', async () => {
+    const res = await post('/', base)
+    expect(res.status).toBe(400)
+    expect((await res.json()).error).toBe('Teacher is required')
+  })
+
+  test('accepts a staff login without a typed name', async () => {
+    setMockResponse('staff_accounts', {
+      data: [{ user_id: TEACHER, full_name: 'Cikgu Aina' }],
+      error: null,
+    })
+    setMockResponse('classrooms', {
+      data: { id: 'new-1', teacher_name: 'Cikgu Aina' },
+      error: null,
+    })
+
+    const res = await post('/', { ...base, level: 5, teacher_id: TEACHER })
+    expect(res.status).toBe(201)
+  })
+
+  test('rejects a staff login that does not exist', async () => {
+    setMockResponse('staff_accounts', { data: [], error: null })
+    const res = await post('/', { ...base, teacher_id: TEACHER })
+    expect(res.status).toBe(400)
+    expect((await res.json()).error).toBe('Teacher not found')
+  })
+
+  test('rejects a level outside 4 to 6', async () => {
+    const res = await post('/', { ...base, teacher_name: 'Ms. Lina', level: 7 })
+    expect(res.status).toBe(400)
+  })
+})
+
+describe('POST /copy-year — create the new year batches', () => {
+  const body = {
+    to_year: '2027',
+    classes: [
+      { name: 'Rose', level: 4, teacher_name: 'Ms. Aini', capacity: 20 },
+      { name: 'Lily', level: 5, teacher_name: 'Ms. Siti', capacity: 25 },
+    ],
+  }
+
+  test('creates the batches', async () => {
+    setMockResponse('classrooms', { data: [], error: null })
+    const res = await post('/copy-year', body)
+    expect(res.status).toBe(201)
+  })
+
+  test('refuses names that already exist in that year', async () => {
+    setMockResponse('classrooms', { data: [{ name: 'rose' }], error: null })
+    const res = await post('/copy-year', body)
+    expect(res.status).toBe(409)
+    expect((await res.json()).names).toEqual(['Rose'])
+  })
+
+  test('refuses the same name twice in one request', async () => {
+    const res = await post('/copy-year', {
+      to_year: '2027',
+      classes: [body.classes[0], { ...body.classes[1], name: ' rose ' }],
+    })
+    expect(res.status).toBe(400)
+    expect((await res.json()).error).toBe('Two classes have the same name')
+  })
+
+  test('refuses a batch with no teacher', async () => {
+    setMockResponse('classrooms', { data: [], error: null })
+    const res = await post('/copy-year', {
+      to_year: '2027',
+      classes: [{ name: 'Rose', capacity: 20 }],
+    })
+    expect(res.status).toBe(400)
+    expect((await res.json()).error).toBe('Rose: Teacher is required')
+  })
+
+  test('rejects an empty list and a bad year', async () => {
+    expect((await post('/copy-year', { to_year: '2027', classes: [] })).status).toBe(400)
+    expect((await post('/copy-year', { ...body, to_year: 'next' })).status).toBe(400)
+  })
+
+  test('returns a generic 500 when the insert fails', async () => {
+    setMockResponse('classrooms', { data: null, error: { message: 'secret detail' } })
+    const res = await post('/copy-year', body)
+    expect(res.status).toBe(500)
+    expect((await res.json()).error).toBe('Failed to create classes')
+  })
+})
+
+describe('POST /rollover — start the new year', () => {
+  const body = {
+    to_year: '2027',
+    plans: [
+      { class_id: CLASS_A, to: CLASS_NEW, exceptions: [{ student_id: STUDENT, to: 'leave' }] },
+      { class_id: CLASS_B, to: 'graduate' },
+    ],
+  }
+
+  test('returns the counts from the database function', async () => {
+    setRpcMockResponse('rollover_academic_year', {
+      data: { moved: 12, graduated: 9, left: 1, closed: 2 },
+      error: null,
+    })
+    const res = await post('/rollover', body)
+    expect(res.status).toBe(200)
+    expect(await res.json()).toEqual({
+      message: 'New year started',
+      moved: 12,
+      graduated: 9,
+      left: 1,
+      closed: 2,
+    })
+  })
+
+  test('refuses a closing class as a destination before touching the database', async () => {
+    const res = await post('/rollover', {
+      to_year: '2027',
+      plans: [
+        { class_id: CLASS_A, to: CLASS_B },
+        { class_id: CLASS_B, to: 'graduate' },
+      ],
+    })
+    expect(res.status).toBe(400)
+    expect((await res.json()).error).toBe('A class being closed cannot receive students')
+  })
+
+  test('a whole class cannot leave, only graduate or move', async () => {
+    const res = await post('/rollover', {
+      to_year: '2027',
+      plans: [{ class_id: CLASS_A, to: 'leave' }],
+    })
+    expect(res.status).toBe(400)
+  })
+
+  test('409 when the classes changed under the page', async () => {
+    setRpcMockResponse('rollover_academic_year', {
+      data: null,
+      error: { message: 'rollover: source class not found or not active' },
+    })
+    const res = await post('/rollover', body)
+    expect(res.status).toBe(409)
+    expect((await res.json()).error).not.toContain('rollover:')
+  })
+
+  test('generic 500 for any other failure', async () => {
+    setRpcMockResponse('rollover_academic_year', {
+      data: null,
+      error: { message: 'deadlock detected' },
+    })
+    const res = await post('/rollover', body)
+    expect(res.status).toBe(500)
+    expect((await res.json()).error).toBe('Failed to start the new year')
+  })
+
+  test('rejects ids that are not UUIDs and an empty plan list', async () => {
+    expect(
+      (await post('/rollover', { to_year: '2027', plans: [{ class_id: 'x', to: 'graduate' }] }))
+        .status
+    ).toBe(400)
+    expect((await post('/rollover', { to_year: '2027', plans: [] })).status).toBe(400)
+  })
+})
+
+// ── Sorting and bulk delete (data table) ─────────────────────────────────────
+
+describe('GET / — sort', () => {
+  test('accepts a whitelisted column and order', async () => {
+    setMockResponse('classrooms', { data: [], error: null, count: 0 })
+    expect((await classes.request('/?sort=academic_year&order=desc')).status).toBe(200)
+    expect((await classes.request('/?sort=capacity')).status).toBe(200)
+  })
+
+  test('rejects a column that is not whitelisted, and a bad order', async () => {
+    expect((await classes.request('/?sort=deleted_by')).status).toBe(400)
+    expect((await classes.request('/?sort=name&order=sideways')).status).toBe(400)
+  })
+})
+
+describe('POST /bulk-delete — delete several classes', () => {
+  test('returns how many were removed', async () => {
+    setMockResponse('classrooms', { data: [{ id: CLASS_A }, { id: CLASS_B }], error: null })
+    const res = await post('/bulk-delete', { ids: [CLASS_A, CLASS_B] })
+    expect(res.status).toBe(200)
+    expect((await res.json()).updated).toBe(2)
+  })
+
+  test('rejects an empty list, more than 100 ids and ids that are not UUIDs', async () => {
+    expect((await post('/bulk-delete', { ids: [] })).status).toBe(400)
+    expect((await post('/bulk-delete', { ids: ['x'] })).status).toBe(400)
+    expect((await post('/bulk-delete', { ids: Array(101).fill(CLASS_A) })).status).toBe(400)
+  })
+
+  test('generic 500 when the update fails', async () => {
+    setMockResponse('classrooms', { data: null, error: { message: 'secret detail' } })
+    const res = await post('/bulk-delete', { ids: [CLASS_A] })
+    expect(res.status).toBe(500)
+    expect((await res.json()).error).toBe('Failed to delete classes')
+  })
+})

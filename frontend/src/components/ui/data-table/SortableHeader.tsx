@@ -8,13 +8,20 @@ interface SortableHeaderProps<T> {
 }
 
 export function SortableHeader<T>({ column, sort, onSort }: SortableHeaderProps<T>) {
-  const base = `px-3 h-10 ${column.align === 'right' ? 'text-right' : 'text-left'} text-[11px] font-extrabold uppercase tracking-wider text-gray-500 dark:text-gray-400 whitespace-nowrap`
+  const align =
+    column.align === 'right'
+      ? 'text-right'
+      : column.align === 'center'
+        ? 'text-center'
+        : 'text-left'
+  const label = column.headerCell ?? column.header
+  const base = `px-3 h-10 ${align} ${column.width ?? ''} text-[11px] font-extrabold uppercase tracking-wider text-gray-500 dark:text-gray-400 whitespace-nowrap`
   const key = column.sortKey
 
   if (!key || !onSort) {
     return (
       <th scope="col" className={base}>
-        {column.header}
+        {label}
       </th>
     )
   }
@@ -36,7 +43,7 @@ export function SortableHeader<T>({ column, sort, onSort }: SortableHeaderProps<
           active ? 'text-ink-peach' : 'hover:text-gray-800 dark:hover:text-gray-200'
         }`}
       >
-        {column.header}
+        {label}
         <Icon size={12} className={active ? '' : 'opacity-50'} />
       </button>
     </th>

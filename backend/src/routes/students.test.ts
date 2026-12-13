@@ -1423,3 +1423,69 @@ describe('POST /bulk-delete and /bulk-status', () => {
     expect((await res.json()).error).toBe('Failed to delete students')
   })
 })
+
+// ── GET /:id/enrolments — class batch history ────────────────────────────────
+
+describe('GET /:id/enrolments — class batch history', () => {
+  test('flattens the batch onto each row', async () => {
+    setMockResponse('student_enrolments', {
+      data: [
+        {
+          id: 'e2',
+          class_id: 'c2',
+          started_on: '2027-01-04',
+          ended_on: null,
+          outcome: null,
+          classrooms: { name: 'Lily', academic_year: '2027', level: 5 },
+        },
+        {
+          id: 'e1',
+          class_id: 'c1',
+          started_on: '2026-01-05',
+          ended_on: '2027-01-04',
+          outcome: 'promoted',
+          classrooms: [{ name: 'Rose', academic_year: '2026', level: 4 }],
+        },
+      ],
+      error: null,
+    })
+
+    const res = await students.request(`/${SID}/enrolments`)
+    expect(res.status).toBe(200)
+    const json = await res.json()
+    expect(json.data).toEqual([
+      {
+        id: 'e2',
+        class_id: 'c2',
+        started_on: '2027-01-04',
+        ended_on: null,
+        outcome: null,
+        class_name: 'Lily',
+        academic_year: '2027',
+        level: 5,
+      },
+      {
+        id: 'e1',
+        class_id: 'c1',
+        started_on: '2026-01-05',
+        ended_on: '2027-01-04',
+        outcome: 'promoted',
+        class_name: 'Rose',
+        academic_year: '2026',
+        level: 4,
+      },
+    ])
+  })
+
+  test('400 for an id that is not a UUID', async () => {
+    const res = await students.request('/not-a-uuid/enrolments')
+    expect(res.status).toBe(400)
+  })
+
+  test('generic 500 when the query fails', async () => {
+    setMockResponse('student_enrolments', { data: null, error: { message: 'secret detail' } })
+    const res = await students.request(`/${SID}/enrolments`)
+    expect(res.status).toBe(500)
+    expect((await res.json()).error).toBe('Failed to fetch enrolments')
+  })
+})

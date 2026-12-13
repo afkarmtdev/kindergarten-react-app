@@ -51,6 +51,7 @@ export function SchoolInfoSection() {
     instagram_url: '',
     principal_name: '',
     registration_number: '',
+    current_academic_year: '',
   })
   const [isDirty, setIsDirty] = useState(false)
   const [uploading, setUploading] = useState(false)
@@ -77,6 +78,7 @@ export function SchoolInfoSection() {
         instagram_url,
         principal_name,
         registration_number,
+        current_academic_year,
       } = data.data
       setForm({
         school_name,
@@ -91,15 +93,24 @@ export function SchoolInfoSection() {
         instagram_url: instagram_url ?? '',
         principal_name: principal_name ?? '',
         registration_number: registration_number ?? '',
+        current_academic_year: current_academic_year ?? '',
       })
       setIsDirty(false)
     }
   }, [data])
 
   const mutation = useMutation({
-    mutationFn: () => schoolInfoApi.update(form),
+    mutationFn: () => {
+      // A blank year is left out, so saving never clears the one already stored
+      const { current_academic_year, ...rest } = form
+      return schoolInfoApi.update(
+        /^\d{4}$/.test(current_academic_year) ? { ...rest, current_academic_year } : rest
+      )
+    },
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: ['school-info'] })
+      // The class lists and pickers follow the current year
+      queryClient.invalidateQueries({ queryKey: ['classes'] })
       toast.success(t('settingsSchoolInfoSaved'))
       setIsDirty(false)
       setFieldErrors({})
@@ -324,6 +335,26 @@ export function SchoolInfoSection() {
                 className={inputCls()}
               />
             </div>
+          </div>
+
+          {/* Current academic year */}
+          <div>
+            <label htmlFor="current_academic_year" className={labelCls}>
+              {t('settingsCurrentYear')}
+            </label>
+            <input
+              id="current_academic_year"
+              type="text"
+              inputMode="numeric"
+              maxLength={4}
+              value={form.current_academic_year}
+              onChange={(e) => set('current_academic_year', e.target.value.replace(/\D/g, ''))}
+              placeholder={String(new Date().getFullYear())}
+              className={`${inputCls()} sm:max-w-[10rem] tabular-nums`}
+            />
+            <p className="text-xs text-gray-500 dark:text-gray-400 mt-1.5">
+              {t('settingsCurrentYearHelp')}
+            </p>
           </div>
 
           {/* WhatsApp Number */}

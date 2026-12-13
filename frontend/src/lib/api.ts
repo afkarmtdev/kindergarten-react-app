@@ -27,6 +27,19 @@ export interface ClassFilters {
   limit?: number
   search?: string
   status?: string
+  /** Academic year, e.g. '2026'. Empty or left out = every year. */
+  year?: string
+  sort?: string
+  order?: 'asc' | 'desc'
+}
+
+/** A new batch, as sent by the class form and by "Start new year". */
+export interface ClassBatchInput {
+  name: string
+  level: import('@/types').ClassLevel | null
+  teacher_id: string | null
+  teacher_name?: string
+  capacity: number
 }
 
 export interface AttendanceFilters {
@@ -84,6 +97,10 @@ export const studentsApi = {
         failed: { row: number; reason: string }[]
       }>('/students/bulk', { students })
       .then((r) => r.data),
+  getEnrolments: (id: string) =>
+    api
+      .get(`/students/${id}/enrolments`)
+      .then((r) => r.data as { data: import('@/types').StudentEnrolment[] }),
   getTimeline: (id: string, params?: { limit?: number; before?: string }) =>
     api.get(`/students/${id}/timeline`, { params }).then(
       (r) =>
@@ -118,7 +135,21 @@ export const classesApi = {
       .get('/classes', { params: filters })
       .then((r) => r.data as PaginatedResponse<import('@/types').ClassRoom>),
   getCount: () => api.get('/classes/count').then((r) => r.data as { count: number }),
-  getById: (id: string) => api.get(`/classes/${id}`).then((r) => r.data),
+  getYears: () => api.get('/classes/years').then((r) => r.data as import('@/types').ClassYears),
+  getTeachers: () =>
+    api
+      .get('/classes/teachers')
+      .then((r) => r.data as { data: import('@/types').ClassTeacherOption[] }),
+  copyYear: (data: { to_year: string; classes: ClassBatchInput[] }) =>
+    api
+      .post('/classes/copy-year', data)
+      .then((r) => r.data as { data: import('@/types').ClassRoom[] }),
+  rollover: (data: { to_year: string; plans: import('@/types').RolloverPlan[] }) =>
+    api.post('/classes/rollover', data).then((r) => r.data as import('@/types').RolloverResult),
+  getById: (id: string) =>
+    api.get(`/classes/${id}`).then((r) => r.data as import('@/types').ClassRoom),
+  bulkDelete: (ids: string[]) =>
+    api.post<{ updated: number }>('/classes/bulk-delete', { ids }).then((r) => r.data),
   create: (data: unknown) => api.post('/classes', data).then((r) => r.data),
   update: (id: string, data: unknown) => api.put(`/classes/${id}`, data).then((r) => r.data),
   delete: (id: string) => api.delete(`/classes/${id}`).then((r) => r.data),
