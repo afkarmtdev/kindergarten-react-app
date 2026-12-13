@@ -1,11 +1,13 @@
 import { Link } from 'react-router-dom'
-import { ChevronRight } from 'lucide-react'
 import { useT } from '@/hooks/useT'
 import { StatusChip } from '@/components/ui/data-table/StatusChip'
 import type { ClassRoom } from '@/types'
 import { CLASS_STATUS } from '../classStatus'
 
-/** Stacked Classes row for phones: name and status, then year and level, then teacher and seats */
+/**
+ * Stacked Classes row for phones: name and status, then year and level, then teacher and seats.
+ * A link to the entry page when the role may edit; Close class and Delete are in the row menu.
+ */
 export function ClassMobileRow({
   classroom: c,
   canEdit,
@@ -37,9 +39,6 @@ export function ClassMobileRow({
           </p>
         </div>
       </div>
-      {canEdit && (
-        <ChevronRight size={16} className="mt-1 shrink-0 text-gray-400 dark:text-gray-500" />
-      )}
     </>
   )
 

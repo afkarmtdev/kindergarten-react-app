@@ -65,12 +65,12 @@ A `classrooms` row is one **batch**: a class for one academic year. Rose (2026) 
 - A teacher's login is linked to a batch but grants no narrower access: a teacher still sees every class (left as is by the user's call, 2026-12-13).
 - The class sheet picker lists open batches only, so a closed batch's sheet (last year's Rose) cannot be opened from the page.
 - The Fees list class filter still means the current class (it resolves to the students placed in that class today).
-- Closing or deleting a class is not offered in the phone list (row actions are desktop only); delete is on the entry page.
 
 ---
 
 ## Change log
 
+- 2026-12-13: Phone list gets a row menu (Edit, Close class and Delete for open classes; Edit only for closed ones); the phone row stays a link to the entry page, without the chevron.
 - 2026-12-13: The fee class sheet and the monthly collection report group by the batch on the fee's due date (`feeInBatch`, `inBatchDuring`; spans now carry `class_id` and `ended_on`). The annual report has no class grouping, so it needed no change.
 - 2026-12-13: Classes converted to the data table and entry page (sort, CSV export, bulk delete of open classes); popup form removed. "Graduate class" relabelled "Close class" (mid-year only). Fee records, receipts, statements and the fee CSV name the batch on the fee's date (`lib/enrolments.ts`). Current year editable in Settings. Student form lists this year's and later batches, grouped by year.
 - 2026-12-13: Batches made real: age level, teacher linked to a staff login, current academic year, enrolment history by trigger, Start new year screen with an atomic rollover.

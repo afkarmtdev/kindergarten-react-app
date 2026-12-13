@@ -2,6 +2,7 @@ import { Link } from 'react-router-dom'
 import { DoorClosed, Pencil, Trash2 } from 'lucide-react'
 import { useT } from '@/hooks/useT'
 import { rowActionButton, rowDeleteButton } from '@/components/ui/styles'
+import { RowMenu, type RowMenuItem } from '@/components/ui/data-table/RowMenu'
 import type { ClassRoom } from '@/types'
 
 interface ClassRowActionsProps {
@@ -11,11 +12,39 @@ interface ClassRowActionsProps {
   onClose?: (classroom: ClassRoom) => void
   /** Omitted when the role may not delete classes */
   onDelete?: (classroom: ClassRoom) => void
+  /** table: icon buttons. menu: one "more" menu, for phones */
+  variant: 'table' | 'menu'
 }
 
-export function ClassRowActions({ classroom, canEdit, onClose, onDelete }: ClassRowActionsProps) {
+/** Close class and Delete apply to open batches only: a closed batch is history */
+export function ClassRowActions({
+  classroom,
+  canEdit,
+  onClose,
+  onDelete,
+  variant,
+}: ClassRowActionsProps) {
   const t = useT()
   const open = classroom.status === 'active'
+  const editTo = `/admin/classes/${classroom.id}/edit`
+
+  if (variant === 'menu') {
+    const items: RowMenuItem[] = []
+    if (canEdit) items.push({ icon: Pencil, label: t('tableEdit'), to: editTo })
+    if (onClose && open) {
+      items.push({ icon: DoorClosed, label: t('graduateClass'), onClick: () => onClose(classroom) })
+    }
+    if (onDelete && open) {
+      items.push({
+        icon: Trash2,
+        label: t('tableDelete'),
+        onClick: () => onDelete(classroom),
+        danger: true,
+      })
+    }
+    return items.length ? <RowMenu items={items} /> : null
+  }
+
   return (
     <>
       {onClose && open && (
@@ -31,7 +60,7 @@ export function ClassRowActions({ classroom, canEdit, onClose, onDelete }: Class
       )}
       {canEdit && (
         <Link
-          to={`/admin/classes/${classroom.id}/edit`}
+          to={editTo}
           title={t('tableEdit')}
           aria-label={t('tableEdit')}
           className={rowActionButton}

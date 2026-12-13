@@ -112,6 +112,16 @@ export function ClassesPage() {
     })),
   ]
 
+  const actions = (c: ClassRoom, variant: 'table' | 'menu') => (
+    <ClassRowActions
+      classroom={c}
+      variant={variant}
+      canEdit={can.edit}
+      onClose={can.edit ? setClosing : undefined}
+      onDelete={can.delete ? setDeleting : undefined}
+    />
+  )
+
   return (
     <div className="p-4 md:p-8 space-y-5">
       <PageHeader
@@ -186,15 +196,9 @@ export function ClassesPage() {
             />
           </>
         }
-        rowActions={(c) => (
-          <ClassRowActions
-            classroom={c}
-            canEdit={can.edit}
-            onClose={can.edit ? setClosing : undefined}
-            onDelete={can.delete ? setDeleting : undefined}
-          />
-        )}
+        rowActions={(c) => actions(c, 'table')}
         mobileRow={(c) => <ClassMobileRow classroom={c} canEdit={can.edit} />}
+        mobileActions={can.edit || can.delete ? (c) => actions(c, 'menu') : undefined}
         emptyState={
           <EmptyState
             icon={School}
