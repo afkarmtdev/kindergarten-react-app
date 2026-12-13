@@ -125,6 +125,8 @@ app.route('/api/resource', resourceRoutes)
 
 Register AFTER the `app.use('/api/*', authMiddleware)` line — this protects the route automatically.
 
+**Permission rule (required)**: the permission middleware denies any prefix it does not know. Add the prefix to `PREFIX_MODULES` in `backend/src/lib/accessRules.ts` (GET view, POST create, PUT/PATCH edit, DELETE delete), plus a `SPECIAL_RULES` entry for any endpoint whose action does not match its method. `accessRules.test.ts` fails until you do. A brand new module: see the `/permissions` skill.
+
 **Public routes** (no auth needed): register BEFORE the authMiddleware line, prefix with `/api/public/`:
 
 ```ts

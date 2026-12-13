@@ -106,7 +106,15 @@ portfolio_entries  (id, student_id→students, domain[physical|cognitive|languag
                    RLS: authenticated only
 portfolio_reports  (id, student_id→students, term, teacher_comment, principal_comment, generated_at, created_by, modified_at, modified_by)
                    UNIQUE(student_id, term); RLS: authenticated only; no soft-delete (upsert-only)
+roles              (id, key[superadmin|teacher|staff] UNIQUE nullable, name, description, is_system, created_at, +audit)
+                   key set only on the 3 system roles; custom roles have key NULL; name unique (case-insensitive) among live roles
+role_permissions   (role_id→roles, module, can_view, can_create, can_edit, can_delete, modified_at, modified_by)
+                   PK(role_id, module); superadmin has no rows (always full access); no soft-delete
+staff_accounts     (user_id→auth.users PK, full_name, role_id→roles nullable, created_at, created_by, modified_at, modified_by)
+                   role_id NULL = signed in but no access; no soft-delete
 ```
+
+**RLS since migration `20261213120000`**: every table-level policy for `authenticated` was dropped, so "RLS: authenticated only" above now means the API (service role) only. Anon public policies stay. The one browser read left is attendance Realtime, gated by `staff_can('attendance', 'view')`. Permissions detail: `/permissions` skill.
 
 ## API and State
 
@@ -175,6 +183,7 @@ portfolio_reports  (id, student_id→students, term, teacher_comment, principal_
 
 - **Sanitise input**: pass every POST/PUT body through `sanitiseStrings(body)` (`lib/sanitise.ts`) before it reaches Supabase.
 - **Routes** are registered in `backend/src/index.ts` behind `authMiddleware` unless public. **Public endpoints** are `app.get('/api/public/...')` registered BEFORE `app.use('/api/*', authMiddleware)`, and the frontend calls them through `publicApi`.
+- **Permissions are deny by default**: every authenticated route also passes `permissionMiddleware`. A new route prefix needs an entry in `backend/src/lib/accessRules.ts` or only superadmin can call it (see `/permissions`).
 - **Public endpoints use explicit SELECT columns**, never `.select('*')`, and exclude the audit columns so admin user IDs do not leak.
 - **Rate limit every unauthenticated POST** (inquiries, job applications, portal login, admin login) with the in-memory Map pattern, typically 3 to 10 requests per IP per 10 minutes.
 - **Generic errors to clients**: never return `error.message` from Supabase or Postgres. Log it with `logger.error({ error: error.message }, 'context')` (pino, `lib/logger.ts`) and return `c.json({ error: 'Failed to fetch students' }, 500)`. No `console.log` in the backend.
@@ -256,7 +265,7 @@ The mascot is **Little seed**, the sticker parrot (`components/ui/StickerParrot.
 - **No emojis** anywhere: UI, logs, comments, docs. Use lucide-react icons.
 - **Brand name and version** come from `frontend/src/lib/version.ts` (`APP_NAME`, `APP_VERSION`). Never hardcode the school name.
 - **Page titles**: every page calls `usePageTitle('Label')` at the top; the landing page passes nothing.
-- **New admin pages** follow the `/new-page` skill, are registered in `App.tsx` and added to the sidebar nav in `AdminLayout.tsx`. Mobile layout: `p-4 md:p-8` container, header row `flex flex-col gap-4 md:flex-row md:items-center md:justify-between`, action buttons `w-full md:w-auto`, SearchBars `w-full md:w-72`.
+- **New admin pages** follow the `/new-page` skill, are registered in `App.tsx` and added to the sidebar nav in `AdminLayout.tsx`, with an `adminPage(page, guard)` permission guard in `App.tsx` and buttons hidden per action via `useCan(module)`. Mobile layout: `p-4 md:p-8` container, header row `flex flex-col gap-4 md:flex-row md:items-center md:justify-between`, action buttons `w-full md:w-auto`, SearchBars `w-full md:w-72`.
 - **AdminLayout**: desktop sidebar is `hidden lg:flex`; below `lg` a top bar plus slide-in drawer.
 - **SQL migrations** are wrapped in `BEGIN;` ... `COMMIT;` and follow the `/new-migration` skill.
 - **Storage policies**: anon upload RLS is always scoped to a folder prefix, never bucket-wide.

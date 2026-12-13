@@ -2,6 +2,14 @@
 
 Moved out of CLAUDE.md. One summary per shipped module. Modules with a skill file in `.claude/commands/` keep their detail there.
 
+## Permissions
+
+Roles (Superadmin, Teacher, Staff, plus custom) with View/Create/Edit/Delete per module, enforced by the API (deny by default) and mirrored in the UI. Superadmin-only Permissions page lists logins, assigns roles and invites staff by a copyable sign-in link. Detail: `.claude/commands/permissions.md`.
+
+- Backend: `middleware/permission.ts`, `lib/accessRules.ts`, `routes/permissions.ts`, `routes/access.ts`
+- Frontend: `pages/permissions/`, `pages/role-form/`, `pages/staff-form/`, `pages/SetPasswordPage.tsx`, `hooks/useAccess.ts`
+- DB: `roles`, `role_permissions`, `staff_accounts` (see Database Schema)
+
 ## Document Numbering
 
 Admins configure receipt number format via a segment builder UI (`pages/settings/components/DocumentNumberingSection.tsx`). Segment types: `constant` (free text prefix/suffix), `year` (4-char auto), `month` (2-char auto), `serial` (zero-padded, reset_by: no_reset/monthly/yearly). Live preview updates as segments change.

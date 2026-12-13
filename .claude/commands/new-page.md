@@ -75,12 +75,12 @@ Create `frontend/src/pages/<Resource>Page.tsx`. Checklist:
 
 Every color class needs a `dark:` pair. No exceptions.
 
-| Light | Dark |
-|---|---|
-| `bg-white` | `dark:bg-gray-900` |
-| `text-gray-900` | `dark:text-white` |
+| Light             | Dark                   |
+| ----------------- | ---------------------- |
+| `bg-white`        | `dark:bg-gray-900`     |
+| `text-gray-900`   | `dark:text-white`      |
 | `border-gray-100` | `dark:border-gray-800` |
-| `text-gray-500` | `dark:text-gray-400` |
+| `text-gray-500`   | `dark:text-gray-400`   |
 
 Card base: `bg-white dark:bg-gray-900 rounded-2xl p-6 shadow-sm border border-gray-100 dark:border-gray-800`
 
@@ -89,7 +89,8 @@ Card base: `bg-white dark:bg-gray-900 rounded-2xl p-6 shadow-sm border border-gr
 **`frontend/src/App.tsx`** inside the admin `<Route>`:
 
 ```tsx
-<Route path="resource" element={<ErrorBoundary><ResourcePage /></ErrorBoundary>} />
+<Route path="resource" element={adminPage(<ResourcePage />, { module: 'resource' })} />
+// add/edit entry pages: { module: 'resource', action: 'create' } or 'edit'; superadmin-only: SUPERADMIN
 ```
 
 **`frontend/src/components/layout/AdminLayout.tsx`** — sidebar nav array:
@@ -99,6 +100,8 @@ Card base: `bg-white dark:bg-gray-900 rounded-2xl p-6 shadow-sm border border-gr
 ```
 
 Choose an icon from `lucide-react`. No emojis.
+
+The sidebar hides items whose path maps to a module the viewer cannot view (`ROUTE_MODULES` in `lib/adminModules.ts`). A new module also needs the steps in the `/permissions` skill (types, backend rule, grid labels). In the page, hide each button with `const can = useCan('resource')` (`can.create`, `can.edit`, `can.delete`).
 
 ## Step 6 — Translations
 
