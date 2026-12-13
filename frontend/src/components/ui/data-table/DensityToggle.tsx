@@ -14,7 +14,7 @@ export function DensityToggle() {
       title={label}
       aria-label={label}
       aria-pressed={density === value}
-      className={`w-8 rounded-lg flex items-center justify-center transition-colors ${
+      className={`w-8 rounded-lg flex items-center justify-center transition-colors focus:outline-none focus-visible:ring-2 focus-visible:ring-kinder-orange/40 ${
         density === value
           ? 'bg-gray-100 dark:bg-gray-800 text-gray-900 dark:text-white'
           : 'text-gray-400 dark:text-gray-500 hover:text-gray-700 dark:hover:text-gray-200'

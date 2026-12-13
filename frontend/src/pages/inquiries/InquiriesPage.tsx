@@ -16,7 +16,7 @@ import { SearchBar } from '@/components/ui/SearchBar'
 import { EmptyState } from '@/components/ui/Skeletons'
 import { DeleteDialog } from '@/components/ui/DeleteDialog'
 import { PageHeader } from '@/components/ui/PageHeader'
-import { primaryButton, toolButton } from '@/components/ui/styles'
+import { primaryButton, toolButton, toolLink } from '@/components/ui/styles'
 import { DataTable } from '@/components/ui/data-table/DataTable'
 import { StatusTabs } from '@/components/ui/data-table/StatusTabs'
 import { StatusChip } from '@/components/ui/data-table/StatusChip'
@@ -201,7 +201,7 @@ export function InquiriesPage() {
         }
         filters={
           <>
-            <div className="w-full md:w-64">
+            <div className="w-full md:w-72">
               <SearchBar
                 compact
                 value={search}
@@ -232,11 +232,7 @@ export function InquiriesPage() {
               />
             </label>
             {hasFilters && (
-              <button
-                type="button"
-                onClick={clearFilters}
-                className="h-9 px-2 text-xs font-extrabold text-gray-500 dark:text-gray-400 hover:text-red-500 dark:hover:text-red-400 transition-colors"
-              >
+              <button type="button" onClick={clearFilters} className={toolLink}>
                 {t('clearFilters')}
               </button>
             )}

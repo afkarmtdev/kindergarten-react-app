@@ -1,4 +1,4 @@
-import { useRef, useState } from 'react'
+import { createPortal } from 'react-dom'
 import { Link } from 'react-router-dom'
 import {
   BarChart2,
@@ -9,8 +9,8 @@ import {
   TrendingUp,
 } from 'lucide-react'
 import { useT } from '@/hooks/useT'
-import { useDismiss } from '@/hooks/useDismiss'
-import { secondaryButton } from '@/components/ui/styles'
+import { useFloatingPanel } from '@/hooks/useFloatingPanel'
+import { PANEL_CHROME, floatingPanel, menuItem, secondaryButton } from '@/components/ui/styles'
 
 interface FeeReportsMenuProps {
   onCollectionSheet: () => void
@@ -25,22 +25,23 @@ export function FeeReportsMenu({
   className = '',
 }: FeeReportsMenuProps) {
   const t = useT()
-  const [open, setOpen] = useState(false)
-  const ref = useRef<HTMLDivElement>(null)
-  useDismiss(ref, open, () => setOpen(false))
-
-  const item =
-    'w-full h-10 flex items-center gap-2.5 px-3 rounded-lg text-sm font-bold text-left text-gray-700 dark:text-gray-200 hover:bg-gray-50 dark:hover:bg-gray-800 transition-colors'
+  // Four 40px items and a divider
+  const { anchorRef, panelRef, open, style, toggle, close } = useFloatingPanel<
+    HTMLButtonElement,
+    HTMLDivElement
+  >({ height: 4 * 40 + 13 + PANEL_CHROME, width: 240, align: 'end' })
+  const item = menuItem
   const pick = (run: () => void) => () => {
-    setOpen(false)
+    close()
     run()
   }
 
   return (
-    <div ref={ref} className={`relative ${className}`}>
+    <div className={className}>
       <button
+        ref={anchorRef}
         type="button"
-        onClick={() => setOpen((o) => !o)}
+        onClick={toggle}
         aria-expanded={open}
         aria-haspopup="menu"
         className={`${secondaryButton} w-full`}
@@ -49,30 +50,34 @@ export function FeeReportsMenu({
         {t('feeReports')}
         <ChevronDown size={14} />
       </button>
-      {open && (
-        <div
-          role="menu"
-          className="absolute left-0 md:left-auto md:right-0 top-12 z-30 w-60 bg-white dark:bg-gray-900 rounded-2xl border-2 border-gray-200 dark:border-gray-800 shadow-xl p-2"
-        >
-          <button type="button" role="menuitem" onClick={pick(onCollectionSheet)} className={item}>
-            <ClipboardList size={16} />
-            {t('printCollectionSheet')}
-          </button>
-          <button type="button" role="menuitem" onClick={pick(onMonthlyReport)} className={item}>
-            <BarChart2 size={16} />
-            {t('monthlyReport')}
-          </button>
-          <Link to="/admin/fees/annual-report" role="menuitem" className={item}>
-            <TrendingUp size={16} />
-            {t('annualReport')}
-          </Link>
-          <div className="my-1.5 border-t border-gray-100 dark:border-gray-800" />
-          <Link to="/admin/fee-plans" role="menuitem" className={item}>
-            <LayoutList size={16} />
-            {t('feePlans')}
-          </Link>
-        </div>
-      )}
+      {style &&
+        createPortal(
+          <div ref={panelRef} role="menu" style={style} className={floatingPanel}>
+            <button
+              type="button"
+              role="menuitem"
+              onClick={pick(onCollectionSheet)}
+              className={item}
+            >
+              <ClipboardList size={16} />
+              {t('printCollectionSheet')}
+            </button>
+            <button type="button" role="menuitem" onClick={pick(onMonthlyReport)} className={item}>
+              <BarChart2 size={16} />
+              {t('monthlyReport')}
+            </button>
+            <Link to="/admin/fees/annual-report" role="menuitem" onClick={close} className={item}>
+              <TrendingUp size={16} />
+              {t('annualReport')}
+            </Link>
+            <div className="my-1.5 border-t border-gray-100 dark:border-gray-800" />
+            <Link to="/admin/fee-plans" role="menuitem" onClick={close} className={item}>
+              <LayoutList size={16} />
+              {t('feePlans')}
+            </Link>
+          </div>,
+          document.body
+        )}
     </div>
   )
 }

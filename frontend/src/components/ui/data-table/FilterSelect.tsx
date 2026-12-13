@@ -1,5 +1,6 @@
 import { ChevronDown } from 'lucide-react'
-import { toolButton } from '@/components/ui/styles'
+import { toolButton, toolButtonOpen } from '@/components/ui/styles'
+import { SelectMenu } from './SelectMenu'
 import type { FilterOption } from './types'
 
 interface FilterSelectProps {
@@ -10,7 +11,7 @@ interface FilterSelectProps {
   className?: string
 }
 
-/** Toolbar filter: "Class  All v" pill wrapping a native select */
+/** Toolbar filter: "Class  All v" pill that opens the shared select panel */
 export function FilterSelect({
   label,
   value,
@@ -18,24 +19,21 @@ export function FilterSelect({
   options,
   className = '',
 }: FilterSelectProps) {
+  const current = options.find((o) => o.value === value)?.label ?? ''
   return (
-    <label className={`${toolButton} relative cursor-pointer pr-8 ${className}`}>
+    <SelectMenu
+      label={label}
+      value={value}
+      options={options}
+      onChange={onChange}
+      panelWidth={200}
+      className={(open) => `${toolButton} ${open ? toolButtonOpen : ''} min-w-0 ${className}`}
+    >
       <span className="text-gray-500 dark:text-gray-400 font-semibold">{label}</span>
-      <select
-        value={value}
-        onChange={(e) => onChange(e.target.value)}
-        className="min-w-0 flex-1 appearance-none bg-transparent font-bold text-gray-800 dark:text-gray-100 focus:outline-none cursor-pointer truncate"
-      >
-        {options.map((o) => (
-          <option key={o.value} value={o.value} className="bg-white dark:bg-gray-900">
-            {o.label}
-          </option>
-        ))}
-      </select>
-      <ChevronDown
-        size={14}
-        className="absolute right-3 top-1/2 -translate-y-1/2 pointer-events-none text-gray-400 dark:text-gray-500"
-      />
-    </label>
+      <span className="min-w-0 flex-1 truncate text-left font-bold text-gray-800 dark:text-gray-100">
+        {current}
+      </span>
+      <ChevronDown size={14} className="shrink-0 text-gray-400 dark:text-gray-500" />
+    </SelectMenu>
   )
 }

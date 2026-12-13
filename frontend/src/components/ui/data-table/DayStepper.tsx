@@ -20,7 +20,7 @@ export function DayStepper({ value, onChange, max, className = '' }: DayStepperP
   const next = shift(value, 1)
   const canNext = !max || next <= max
   const arrow =
-    'w-7 h-7 shrink-0 rounded-lg inline-flex items-center justify-center text-gray-500 dark:text-gray-400 hover:bg-gray-100 dark:hover:bg-gray-800 hover:text-gray-900 dark:hover:text-white disabled:opacity-30 disabled:pointer-events-none transition-colors'
+    'w-7 h-7 shrink-0 rounded-lg inline-flex items-center justify-center text-gray-500 dark:text-gray-400 hover:bg-gray-100 dark:hover:bg-gray-800 hover:text-gray-900 dark:hover:text-white disabled:opacity-30 disabled:pointer-events-none transition-colors focus:outline-none focus-visible:ring-2 focus-visible:ring-kinder-orange/40'
   return (
     <div
       className={`h-9 flex items-center gap-0.5 rounded-xl border-2 border-gray-200 dark:border-gray-700 bg-white dark:bg-gray-900 px-0.5 ${className}`}

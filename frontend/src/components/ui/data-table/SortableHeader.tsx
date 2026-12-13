@@ -39,7 +39,7 @@ export function SortableHeader<T>({ column, sort, onSort }: SortableHeaderProps<
       <button
         type="button"
         onClick={() => onSort({ key, order: order === 'asc' ? 'desc' : 'asc' })}
-        className={`inline-flex items-center gap-1 uppercase tracking-wider transition-colors ${
+        className={`inline-flex items-center gap-1 rounded uppercase tracking-wider transition-colors focus:outline-none focus-visible:ring-2 focus-visible:ring-kinder-orange/40 ${
           active ? 'text-ink-peach' : 'hover:text-gray-800 dark:hover:text-gray-200'
         }`}
       >

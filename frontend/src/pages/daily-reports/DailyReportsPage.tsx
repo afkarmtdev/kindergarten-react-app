@@ -268,7 +268,7 @@ export function DailyReportsPage() {
               onChange={(v) => guarded(() => setClassFilter(v))}
               options={classOptions}
             />
-            <div className="w-full md:w-56">
+            <div className="w-full md:w-72">
               <SearchBar
                 compact
                 value={search}

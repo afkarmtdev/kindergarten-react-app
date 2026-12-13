@@ -23,7 +23,7 @@ export function StatusTabs({ tabs, value, onChange, count }: StatusTabsProps) {
             role="tab"
             aria-selected={on}
             onClick={() => onChange(tab.value)}
-            className={`relative px-3 h-12 inline-flex items-center gap-2 text-sm font-bold whitespace-nowrap transition-colors ${
+            className={`relative px-3 h-12 inline-flex items-center gap-2 rounded-lg text-sm font-bold whitespace-nowrap transition-colors focus:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-kinder-orange/40 ${
               on
                 ? 'text-gray-900 dark:text-white'
                 : 'text-gray-500 dark:text-gray-400 hover:text-gray-800 dark:hover:text-gray-200'

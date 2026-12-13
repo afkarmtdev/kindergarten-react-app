@@ -221,7 +221,7 @@ kindergarten-app/
 │       │   │   ├── Pagination.tsx     # Smart pagination with ellipsis, dark mode aware
 │       │   │   ├── SearchBar.tsx      # Debounced 350ms, dark mode aware
 │       │   │   ├── ErrorBoundary.tsx  # Class component; wraps each admin page in App.tsx; shows "Try again" card
-│       │   │   ├── data-table/        # Shared DataTable and its parts (tabs, filters, bulk bar, RowMenu, StatusSelect, VisibilityToggle, DayStepper and SheetNoteInput for day sheets); see /admin-table
+│       │   │   ├── data-table/        # Shared DataTable and its parts (tabs, filters, bulk bar, RowMenu, SelectMenu (every table dropdown), StatusSelect, VisibilityToggle, DayStepper and SheetNoteInput for day sheets); see /admin-table
 │       │   │   ├── entry/             # Shared entry page parts (EntryPage, FormSection, FormField, SegmentedControl, RecordCard, ImageUploadField); see /admin-table
 │       │   │   ├── ImageCropDialog.tsx # Crop step (react-easy-crop) shown between picking a photo and uploading; shape = square|round|landscape|banner
 │       │   │   ├── UpdateBanner.tsx   # New-build strip (useVersionCheck); on the landing page and in the admin app the Reload tap also drops ReloadCurtain and leaves the sessionStorage hand-off flag
@@ -262,6 +262,7 @@ kindergarten-app/
 │       │   ├── useLandingContent.ts # Resolves landing_content for the current lang with fallbacks → hero strings, about, stats tiles, feature cards, team, registration QR
 │       │   ├── useLandingSection.ts # Settings: local edit state + save for ONE landing_content section (hero|about|stats|features|team|registration)
 │       │   ├── useDiscardGuard.ts # Unsaved changes guard for modals
+│       │   ├── useFloatingPanel.ts # Open state + placement for menus and selects rendered on the body (closes on outside press, Escape, scroll, resize)
 │       │   ├── useInViewport.ts  # Shared IntersectionObserver → true while an element is near the viewport; gates decorative infinite animations
 │       │   ├── useMediaQuery.ts  # useSyncExternalStore over matchMedia → true while a CSS media query matches
 │       │   ├── useMalaysiaDay.ts # isMalaysiaDay(now) + useMalaysiaDay() — true 16 to 22 Sep local time (Malaysia Day week), plus a one-off 2026 extension through 6 Oct, re-checked each minute; localStorage kc-preview-malaysia-day=1 forces it; hands every Mascot its flag
@@ -270,6 +271,7 @@ kindergarten-app/
 │       │   ├── api.ts             # Axios instance + all admin APIs; portalApi (separate instance with portal_token interceptor) + portalAuthApi + portalDataApi
 │       │   ├── supabaseClient.ts  # Supabase browser client (anon key) — used for Storage uploads only
 │       │   ├── translations.ts    # Full EN/MS translation map (~160 keys)
+│       │   ├── placePanel.ts      # Where a floating panel goes beside its button: below or flipped up, height capped, kept on screen, tested
 │       │   ├── utils.ts           # isBirthdayToday(dob) — timezone-safe month+day comparison
 │       │   ├── landingContent.ts  # DEFAULT_LANDING_CONTENT, mergeLandingContent(), pickText(), resolveStats(), FEATURE_META — tested
 │       │   ├── openStatus.ts      # getOpenStatus() on the school clock (Asia/Kuala_Lumpur), hasAnyHours(), shortWeekday() — tested

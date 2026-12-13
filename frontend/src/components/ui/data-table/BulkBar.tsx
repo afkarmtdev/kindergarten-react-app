@@ -72,7 +72,7 @@ export function BulkBar({
           onClick={onClear}
           title={t('tableClearSelection')}
           aria-label={t('tableClearSelection')}
-          className="h-9 w-9 rounded-xl inline-flex items-center justify-center hover:bg-white/10 transition-colors"
+          className="h-9 w-9 rounded-xl inline-flex items-center justify-center hover:bg-white/10 transition-colors focus:outline-none focus-visible:ring-2 focus-visible:ring-white/40"
         >
           <X size={16} />
         </button>

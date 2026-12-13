@@ -39,7 +39,7 @@ export function VisibilityToggle({ visible, name, onToggle }: VisibilityTogglePr
       aria-pressed={visible}
       title={`${state}. ${action}`}
       aria-label={`${action}: ${name}`}
-      className={`${shape} ${tone} hover:brightness-95`}
+      className={`${shape} ${tone} hover:brightness-95 focus:outline-none focus-visible:ring-2 focus-visible:ring-kinder-orange/40`}
     >
       <Icon size={15} />
     </button>

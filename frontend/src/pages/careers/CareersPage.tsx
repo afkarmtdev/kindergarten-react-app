@@ -210,7 +210,7 @@ export function CareersPage() {
         }
         filters={
           <>
-            <div className="w-full md:w-64">
+            <div className="w-full md:w-72">
               <SearchBar
                 compact
                 value={search}

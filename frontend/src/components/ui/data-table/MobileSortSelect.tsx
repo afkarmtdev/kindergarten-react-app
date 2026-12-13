@@ -1,6 +1,7 @@
 import { ArrowUpDown, ChevronDown } from 'lucide-react'
 import { useT } from '@/hooks/useT'
-import { toolButton } from '@/components/ui/styles'
+import { toolButton, toolButtonOpen } from '@/components/ui/styles'
+import { SelectMenu } from './SelectMenu'
 import type { Column, SortState } from './types'
 
 interface MobileSortSelectProps<T> {
@@ -21,29 +22,26 @@ export function MobileSortSelect<T>({ columns, sort, onSort }: MobileSortSelectP
       : []
   )
   if (options.length === 0) return null
+  const value = `${sort.key}:${sort.order}`
+  const current = options.find((o) => o.value === value)?.label ?? ''
 
   return (
-    <label className={`${toolButton} relative flex-1 pr-8 cursor-pointer`}>
+    <SelectMenu
+      label={t('tableSortBy')}
+      value={value}
+      options={options}
+      onChange={(next) => {
+        const [key, order] = next.split(':')
+        onSort({ key, order: order === 'desc' ? 'desc' : 'asc' })
+      }}
+      panelWidth={240}
+      className={(open) => `${toolButton} ${open ? toolButtonOpen : ''} flex-1 min-w-0`}
+    >
       <ArrowUpDown size={16} className="shrink-0" />
-      <span className="sr-only">{t('tableSortBy')}</span>
-      <select
-        value={`${sort.key}:${sort.order}`}
-        onChange={(e) => {
-          const [key, order] = e.target.value.split(':')
-          onSort({ key, order: order === 'desc' ? 'desc' : 'asc' })
-        }}
-        className="min-w-0 flex-1 appearance-none bg-transparent font-bold text-gray-800 dark:text-gray-100 focus:outline-none cursor-pointer truncate"
-      >
-        {options.map((o) => (
-          <option key={o.value} value={o.value} className="bg-white dark:bg-gray-900">
-            {o.label}
-          </option>
-        ))}
-      </select>
-      <ChevronDown
-        size={14}
-        className="absolute right-3 top-1/2 -translate-y-1/2 pointer-events-none text-gray-400 dark:text-gray-500"
-      />
-    </label>
+      <span className="min-w-0 flex-1 truncate text-left font-bold text-gray-800 dark:text-gray-100">
+        {current || t('tableSortBy')}
+      </span>
+      <ChevronDown size={14} className="shrink-0 text-gray-400 dark:text-gray-500" />
+    </SelectMenu>
   )
 }

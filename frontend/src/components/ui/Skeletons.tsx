@@ -116,9 +116,13 @@ export function EmptyState({
 }) {
   return (
     <div className="flex flex-col items-center justify-center py-16 gap-3 text-center">
-      {Icon && <Icon size={36} className="text-gray-300 dark:text-gray-600" />}
+      {Icon && (
+        <span className="w-14 h-14 rounded-2xl bg-wash-peach text-ink-peach flex items-center justify-center">
+          <Icon size={26} />
+        </span>
+      )}
       <p className="font-bold text-gray-700 dark:text-gray-300">{title}</p>
-      {subtitle && <p className="text-gray-400 dark:text-gray-500 text-sm max-w-xs">{subtitle}</p>}
+      {subtitle && <p className="text-gray-500 dark:text-gray-400 text-sm max-w-xs">{subtitle}</p>}
     </div>
   )
 }
