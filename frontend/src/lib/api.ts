@@ -633,6 +633,8 @@ export const incidentsApi = {
       status?: string
       from_date?: string
       to_date?: string
+      sort?: string
+      order?: 'asc' | 'desc'
     } = {}
   ) =>
     api
@@ -648,6 +650,10 @@ export const incidentsApi = {
   update: (id: string, data: Record<string, unknown>) =>
     api.put(`/incidents/${id}`, data).then((r) => r.data),
   delete: (id: string) => api.delete(`/incidents/${id}`).then((r) => r.data),
+  bulkDelete: (ids: string[]) =>
+    api.post<{ updated: number }>('/incidents/bulk-delete', { ids }).then((r) => r.data),
+  bulkStatus: (ids: string[], status: import('@/types').IncidentStatus) =>
+    api.post<{ updated: number }>('/incidents/bulk-status', { ids, status }).then((r) => r.data),
 }
 
 export const accessApi = {

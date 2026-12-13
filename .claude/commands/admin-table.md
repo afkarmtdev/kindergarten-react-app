@@ -83,6 +83,7 @@ When a module needs something these do not cover, add a prop to `DataTable`; nev
 
 ## Change log
 
+- 2026-12-13: Incidents converted. Patterns: an entry page opened from another page with a preset (`/new?student=<id>` plus `state.from` to return there), a filter that lives in the URL (`?student_id=`), and export-only columns (`defaultHidden` with `csv`) for long text fields.
 - 2026-12-13: Inquiries converted. New: `StatusSelect` for a status change in the row, with the same mutation serving the bulk menu. A module with no add/edit popup still gets an entry page when its rows have fields worth correcting.
 - 2026-12-13: Fee plans converted (a card grid before): the smallest example of list plus entry page, with a row action that opens a dialog (Use plan).
 - 2026-12-13: Fees converted. New: `RowMenu` and the `mobileActions` prop (row actions on phones), totals in `footer`, a month input in `filters`, rows that cannot be ticked because money is against them. `StudentSearchPicker` moved to `components/ui/entry` for any form that picks a student. `PageHeader` actions wrap on phones (give the primary button `basis-full md:basis-auto`).

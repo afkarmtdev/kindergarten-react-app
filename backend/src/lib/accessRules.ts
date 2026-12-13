@@ -82,6 +82,10 @@ const SPECIAL_RULES: Rule[] = [
   // Record payment previews the next receipt number
   rule('GET', `/document-numbering/${ID}`, canAny(['settings', 'view'], ['fees', 'edit'])),
 
+  // Incidents
+  rule('POST', '/incidents/bulk-delete', can('incidents', 'delete')),
+  rule('POST', '/incidents/bulk-status', can('incidents', 'edit')),
+
   // Enquiries
   rule('POST', '/inquiries/bulk-delete', can('inquiries', 'delete')),
   rule('POST', '/inquiries/bulk-status', can('inquiries', 'edit')),

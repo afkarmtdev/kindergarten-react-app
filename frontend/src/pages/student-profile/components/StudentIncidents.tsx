@@ -1,12 +1,11 @@
 import { useState } from 'react'
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query'
 import { ShieldAlert, Plus, ExternalLink } from 'lucide-react'
-import { Link } from 'react-router-dom'
+import { Link, useNavigate } from 'react-router-dom'
 import { toast } from 'sonner'
 import { incidentsApi } from '@/lib/api'
 import { useT } from '@/hooks/useT'
 import { useCan } from '@/hooks/useAccess'
-import { IncidentModal } from '@/components/admin/IncidentModal'
 import { DeleteDialog } from '@/components/ui/DeleteDialog'
 import type { Incident, IncidentSeverity, IncidentType } from '@/types'
 
@@ -32,8 +31,9 @@ export function StudentIncidents({ studentId }: Props) {
   const t = useT()
   const can = useCan('incidents')
   const queryClient = useQueryClient()
-  const [modalOpen, setModalOpen] = useState(false)
-  const [editingIncident, setEditingIncident] = useState<Incident | null>(null)
+  const navigate = useNavigate()
+  // The entry page comes back here, not to the Incidents list
+  const from = { state: { from: `/admin/students/${studentId}` } }
   const [deletingIncident, setDeletingIncident] = useState<Incident | null>(null)
 
   const { data, isLoading } = useQuery({
@@ -76,20 +76,9 @@ export function StudentIncidents({ studentId }: Props) {
     },
   })
 
-  const openEdit = (incident: Incident) => {
-    setEditingIncident(incident)
-    setModalOpen(true)
-  }
+  const openEdit = (incident: Incident) => navigate(`/admin/incidents/${incident.id}/edit`, from)
 
-  const openNew = () => {
-    setEditingIncident(null)
-    setModalOpen(true)
-  }
-
-  const handleModalClose = () => {
-    setModalOpen(false)
-    setEditingIncident(null)
-  }
+  const openNew = () => navigate(`/admin/incidents/new?student=${studentId}`, from)
 
   if (!can.view) return null
 
@@ -208,13 +197,6 @@ export function StudentIncidents({ studentId }: Props) {
           </div>
         )}
       </div>
-
-      <IncidentModal
-        show={modalOpen}
-        onClose={handleModalClose}
-        incident={editingIncident}
-        defaultStudentId={studentId}
-      />
 
       <DeleteDialog
         show={!!deletingIncident}

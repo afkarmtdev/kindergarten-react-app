@@ -531,6 +531,13 @@ describe('incidentsStore', () => {
     expect(s.page).toBe(1)
   })
 
+  test('sorts by incident date, newest first; setSort resets page to 1', () => {
+    expect(useIncidentsStore.getState()).toMatchObject({ sort: 'incident_date', order: 'desc' })
+    useIncidentsStore.getState().setPage(3)
+    useIncidentsStore.getState().setSort('severity', 'asc')
+    expect(useIncidentsStore.getState()).toMatchObject({ sort: 'severity', order: 'asc', page: 1 })
+  })
+
   test('setSeverityFilter resets page to 1', () => {
     useIncidentsStore.getState().setPage(2)
     useIncidentsStore.getState().setSeverityFilter('serious')

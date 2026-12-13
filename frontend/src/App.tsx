@@ -112,6 +112,9 @@ const PortfolioReportPage = lazy(() =>
 const IncidentsPage = lazy(() =>
   import('@/pages/incidents/IncidentsPage').then((m) => ({ default: m.IncidentsPage }))
 )
+const IncidentFormPage = lazy(() =>
+  import('@/pages/incident-form/IncidentFormPage').then((m) => ({ default: m.IncidentFormPage }))
+)
 const CareersPage = lazy(() =>
   import('@/pages/careers/CareersPage').then((m) => ({ default: m.CareersPage }))
 )
@@ -393,6 +396,17 @@ export default function App() {
                 <Route
                   path="incidents"
                   element={adminPage(<IncidentsPage />, { module: 'incidents' })}
+                />
+                <Route
+                  path="incidents/new"
+                  element={adminPage(<IncidentFormPage />, {
+                    module: 'incidents',
+                    action: 'create',
+                  })}
+                />
+                <Route
+                  path="incidents/:id/edit"
+                  element={adminPage(<IncidentFormPage />, { module: 'incidents', action: 'edit' })}
                 />
                 <Route path="careers" element={adminPage(<CareersPage />, { module: 'careers' })} />
                 <Route

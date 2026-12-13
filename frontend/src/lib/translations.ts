@@ -1414,6 +1414,34 @@ export const translations = {
     inquiryFollowUpSection: 'Message and follow-up',
     inquiryFollowUpHelp:
       'What they asked. Move the status on as you call them back, enrol the child or close it.',
+
+    // Incidents table and entry page
+    yes: 'Yes',
+    incidentsTotal: '{n} incident reports',
+    searchIncidents: 'Search what happened...',
+    incidentOpen: 'Open',
+    incidentTypeShort: 'Type',
+    incidentWhatHappened: 'What happened',
+    incidentParentShort: 'Parent told',
+    incidentNotYet: 'Not yet',
+    incidentParentNotTold: 'Parent not told yet',
+    incidentRecordedBy: 'Recorded by',
+    incidentOneStudent: 'One student',
+    incidentCreate: 'Save report',
+    incidentDelete: 'Delete report',
+    incidentNotFound: 'Incident report not found',
+    backToIncidents: 'Back to incidents',
+    incidentStudentHelp: 'The child the report is about. Search by name.',
+    incidentStudentFixedHelp: 'A report stays with its student.',
+    incidentWhenSection: 'When and where',
+    incidentWhenHelp: 'As exact as you can: parents and inspectors read this later.',
+    incidentWhatHelp: 'Plain facts in the order they happened, then what the staff did about it.',
+    incidentFollowUpSection: 'Parent and follow-up',
+    incidentFollowUpHelp:
+      'Parents see the report in the portal. Mark it resolved once nothing more is needed.',
+    incidentPhotoLink: 'Photo link',
+    incidentPhotoLinkHelp: 'Optional. A web address of a photo taken at the time.',
+    incidentBadUrl: 'Enter a full web address, starting with https://',
   },
 
   ms: {
@@ -2842,6 +2870,35 @@ export const translations = {
     inquiryFollowUpSection: 'Mesej dan susulan',
     inquiryFollowUpHelp:
       'Apa yang ditanya. Kemas kini status apabila anda menghubungi mereka, mendaftarkan anak atau menutupnya.',
+
+    // Incidents table and entry page
+    yes: 'Ya',
+    incidentsTotal: '{n} laporan insiden',
+    searchIncidents: 'Cari apa yang berlaku...',
+    incidentOpen: 'Terbuka',
+    incidentTypeShort: 'Jenis',
+    incidentWhatHappened: 'Apa yang berlaku',
+    incidentParentShort: 'Ibu bapa dimaklumkan',
+    incidentNotYet: 'Belum',
+    incidentParentNotTold: 'Ibu bapa belum dimaklumkan',
+    incidentRecordedBy: 'Direkod oleh',
+    incidentOneStudent: 'Seorang pelajar',
+    incidentCreate: 'Simpan laporan',
+    incidentDelete: 'Padam laporan',
+    incidentNotFound: 'Laporan insiden tidak dijumpai',
+    backToIncidents: 'Kembali ke insiden',
+    incidentStudentHelp: 'Kanak-kanak yang terlibat. Cari mengikut nama.',
+    incidentStudentFixedHelp: 'Laporan kekal dengan pelajarnya.',
+    incidentWhenSection: 'Bila dan di mana',
+    incidentWhenHelp: 'Setepat yang boleh: ibu bapa dan pemeriksa akan membacanya kemudian.',
+    incidentWhatHelp:
+      'Fakta ringkas mengikut urutan kejadian, kemudian tindakan yang diambil oleh kakitangan.',
+    incidentFollowUpSection: 'Ibu bapa dan susulan',
+    incidentFollowUpHelp:
+      'Ibu bapa melihat laporan ini di portal. Tandakan selesai apabila tiada tindakan lanjut.',
+    incidentPhotoLink: 'Pautan gambar',
+    incidentPhotoLinkHelp: 'Pilihan. Alamat web gambar yang diambil ketika kejadian.',
+    incidentBadUrl: 'Masukkan alamat web penuh, bermula dengan https://',
   },
 } as const
 

@@ -6,6 +6,7 @@ import { sanitiseStrings } from '../lib/sanitise'
 import { auditCreate, auditUpdate, auditDelete } from '../lib/audit'
 import { isValidUUID } from '../lib/validation'
 import { logger } from '../lib/logger'
+import { sortFields, listOrderings, bulkIdsSchema } from '../lib/listQuery'
 
 const incidents = new Hono()
 
@@ -35,9 +36,22 @@ const querySchema = z.object({
   limit: z.coerce.number().int().min(1).max(100).default(20),
   search: z.string().optional(),
   student_id: z.string().uuid().optional(),
-  type: z.enum(['injury', 'illness', 'behavioral', 'allergic_reaction', 'other']).optional(),
-  severity: z.enum(['minor', 'moderate', 'serious']).optional(),
-  status: z.enum(['open', 'resolved']).optional(),
+  // '' = no filter: the list page sends its "All" choice as an empty string
+  type: z
+    .enum(['injury', 'illness', 'behavioral', 'allergic_reaction', 'other'])
+    .or(z.literal(''))
+    .optional(),
+  severity: z.enum(['minor', 'moderate', 'serious']).or(z.literal('')).optional(),
+  status: z.enum(['open', 'resolved']).or(z.literal('')).optional(),
+  ...sortFields([
+    'incident_date',
+    'incident_time',
+    'type',
+    'severity',
+    'status',
+    'location',
+    'created_at',
+  ]),
   from_date: z
     .string()
     .regex(/^\d{4}-\d{2}-\d{2}$/)
@@ -70,8 +84,19 @@ function flattenIncident(row: Record<string, unknown>) {
 
 // GET /api/incidents — paginated list with filters
 incidents.get('/', zValidator('query', querySchema), async (c) => {
-  const { page, limit, search, student_id, type, severity, status, from_date, to_date } =
-    c.req.valid('query')
+  const {
+    page,
+    limit,
+    search,
+    student_id,
+    type,
+    severity,
+    status,
+    from_date,
+    to_date,
+    sort,
+    order,
+  } = c.req.valid('query')
   const from = (page - 1) * limit
   const to = from + limit - 1
 
@@ -79,9 +104,14 @@ incidents.get('/', zValidator('query', querySchema), async (c) => {
     .from('incidents')
     .select('*, students(full_name, photo_url, classrooms(name))', { count: 'exact' })
     .is('deleted_at', null)
-    .order('incident_date', { ascending: false })
-    .order('created_at', { ascending: false })
     .range(from, to)
+
+  for (const [column, options] of listOrderings(sort, order, [
+    ['incident_date', { ascending: false }],
+    ['created_at', { ascending: false }],
+  ])) {
+    query = query.order(column, options)
+  }
 
   if (student_id) query = query.eq('student_id', student_id)
   if (type) query = query.eq('type', type)
@@ -102,6 +132,44 @@ incidents.get('/', zValidator('query', querySchema), async (c) => {
     meta: { total: count ?? 0, page, limit, totalPages: Math.ceil((count ?? 0) / limit) },
   })
 })
+
+// POST /api/incidents/bulk-delete — soft delete up to 100 reports
+incidents.post('/bulk-delete', zValidator('json', bulkIdsSchema), async (c) => {
+  const { ids } = sanitiseStrings(c.req.valid('json'))
+  const { data, error } = await supabase
+    .from('incidents')
+    .update(auditDelete(c))
+    .in('id', ids)
+    .is('deleted_at', null)
+    .select('id')
+
+  if (error) {
+    logger.error({ error: error.message }, 'Failed to bulk delete incidents')
+    return c.json({ error: 'Failed to delete incidents' }, 500)
+  }
+  return c.json({ updated: data?.length ?? 0 })
+})
+
+// POST /api/incidents/bulk-status — mark up to 100 reports open or resolved
+incidents.post(
+  '/bulk-status',
+  zValidator('json', bulkIdsSchema.extend({ status: z.enum(['open', 'resolved']) })),
+  async (c) => {
+    const { ids, status } = sanitiseStrings(c.req.valid('json'))
+    const { data, error } = await supabase
+      .from('incidents')
+      .update({ status, ...auditUpdate(c) })
+      .in('id', ids)
+      .is('deleted_at', null)
+      .select('id')
+
+    if (error) {
+      logger.error({ error: error.message }, 'Failed to bulk update incident status')
+      return c.json({ error: 'Failed to update incidents' }, 500)
+    }
+    return c.json({ updated: data?.length ?? 0 })
+  }
+)
 
 // GET /api/incidents/by-student/:studentId — paginated incidents for one student
 incidents.get(

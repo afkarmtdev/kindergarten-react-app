@@ -298,3 +298,83 @@ describe('DELETE /api/incidents/:id', () => {
     expect(body.error).toBe('Failed to delete incident')
   })
 })
+
+describe('GET /api/incidents — sort and "All" filters', () => {
+  test('orders by incident date then created, newest first, unless a column is asked for', async () => {
+    setMockResponse('incidents', { data: [], error: null, count: 0 })
+    const orders: unknown[][] = []
+    const originalFrom = mockSupabase.from
+    mockSupabase.from = (table: string) => {
+      const chain = originalFrom(table)
+      chain.order = (...args: unknown[]) => {
+        orders.push(args)
+        return chain
+      }
+      return chain
+    }
+    try {
+      expect((await app.request('/api/incidents')).status).toBe(200)
+      expect((await app.request('/api/incidents?sort=severity&order=asc')).status).toBe(200)
+    } finally {
+      mockSupabase.from = originalFrom
+    }
+    expect(orders).toEqual([
+      ['incident_date', { ascending: false }],
+      ['created_at', { ascending: false }],
+      ['id', { ascending: true }],
+      ['severity', { ascending: true }],
+      ['id', { ascending: true }],
+    ])
+  })
+
+  test('rejects a column that is not whitelisted, and a bad order', async () => {
+    expect((await app.request('/api/incidents?sort=recorded_by')).status).toBe(400)
+    expect((await app.request('/api/incidents?sort=type&order=sideways')).status).toBe(400)
+  })
+
+  test('an empty type, severity or status means no filter', async () => {
+    setMockResponse('incidents', { data: [], error: null, count: 0 })
+    expect((await app.request('/api/incidents?type=&severity=&status=')).status).toBe(200)
+  })
+})
+
+describe('POST /api/incidents/bulk-delete and /bulk-status', () => {
+  const OTHER = '00000000-0000-0000-0000-000000000002'
+  const post = (path: string, json: unknown) =>
+    app.request(`/api/incidents${path}`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(json),
+    })
+
+  test('both return how many rows changed', async () => {
+    setMockResponse('incidents', { data: [{ id: VALID_UUID }, { id: OTHER }], error: null })
+    const del = await post('/bulk-delete', { ids: [VALID_UUID, OTHER] })
+    expect(del.status).toBe(200)
+    expect((await del.json()).updated).toBe(2)
+    const status = await post('/bulk-status', { ids: [VALID_UUID, OTHER], status: 'resolved' })
+    expect(status.status).toBe(200)
+    expect((await status.json()).updated).toBe(2)
+  })
+
+  test.each([
+    ['/bulk-delete', { ids: [] }],
+    ['/bulk-delete', { ids: ['x'] }],
+    ['/bulk-delete', { ids: Array(101).fill(VALID_UUID) }],
+    ['/bulk-status', { ids: [VALID_UUID] }],
+    ['/bulk-status', { ids: [VALID_UUID], status: 'closed' }],
+  ])('%s rejects %j', async (path, json) => {
+    expect((await post(path, json)).status).toBe(400)
+  })
+
+  test('generic 500 when the update fails', async () => {
+    setMockResponse('incidents', { data: null, error: { message: 'secret detail' } })
+    const del = await post('/bulk-delete', { ids: [VALID_UUID] })
+    expect(del.status).toBe(500)
+    expect((await del.json()).error).toBe('Failed to delete incidents')
+    const status = await post('/bulk-status', { ids: [VALID_UUID], status: 'open' })
+    expect(status.status).toBe(500)
+    expect((await status.json()).error).toBe('Failed to update incidents')
+    setMockResponse('incidents', { data: [], error: null, count: 0 })
+  })
+})

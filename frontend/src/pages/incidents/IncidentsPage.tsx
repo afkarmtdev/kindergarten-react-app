@@ -1,295 +1,365 @@
-import { useState } from 'react'
-import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query'
-import { Plus, ShieldAlert } from 'lucide-react'
+import { useCallback, useEffect, useMemo, useState } from 'react'
+import { Link, useSearchParams } from 'react-router-dom'
+import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { toast } from 'sonner'
+import { Plus, RefreshCw, ShieldAlert, X } from 'lucide-react'
 import { incidentsApi } from '@/lib/api'
+import { chunk } from '@/lib/chunk'
+import { fetchAllPages } from '@/lib/fetchAllPages'
 import { useIncidentsStore } from '@/store/incidentsStore'
+import { useTablePrefsStore } from '@/store/tablePrefsStore'
 import { useT } from '@/hooks/useT'
 import { usePageTitle } from '@/hooks/usePageTitle'
+import { useOptimisticRemove } from '@/hooks/useOptimisticRemove'
 import { useCan } from '@/hooks/useAccess'
 import { SearchBar } from '@/components/ui/SearchBar'
-import { Pagination } from '@/components/ui/Pagination'
-import { IncidentModal } from '@/components/admin/IncidentModal'
-import { IncidentRow } from './components/IncidentRow'
-import type { Incident } from '@/types'
+import { EmptyState } from '@/components/ui/Skeletons'
+import { DeleteDialog } from '@/components/ui/DeleteDialog'
+import { PageHeader } from '@/components/ui/PageHeader'
+import { primaryButton } from '@/components/ui/styles'
+import { DataTable } from '@/components/ui/data-table/DataTable'
+import { FilterSelect } from '@/components/ui/data-table/FilterSelect'
+import { StatusTabs } from '@/components/ui/data-table/StatusTabs'
+import { StatusChip } from '@/components/ui/data-table/StatusChip'
+import { StatusSelect } from '@/components/ui/data-table/StatusSelect'
+import { BulkMenu } from '@/components/ui/data-table/BulkMenu'
+import type { Incident, IncidentStatus } from '@/types'
+import { useIncidentColumns } from './useIncidentColumns'
+import {
+  INCIDENT_SEVERITIES,
+  INCIDENT_SEVERITY,
+  INCIDENT_STATUS,
+  INCIDENT_STATUSES,
+  INCIDENT_TYPE,
+  INCIDENT_TYPES,
+} from './incidentMeta'
+import { IncidentMobileRow } from './components/IncidentMobileRow'
+import { IncidentRowActions } from './components/IncidentRowActions'
 
-const LIMIT = 20
-
-const TYPE_OPTIONS = [
-  { value: '', label: 'All Types' },
-  { value: 'injury', label: 'Injury' },
-  { value: 'illness', label: 'Illness' },
-  { value: 'behavioral', label: 'Behavioral' },
-  { value: 'allergic_reaction', label: 'Allergic Reaction' },
-  { value: 'other', label: 'Other' },
-]
-
-const SEVERITY_OPTIONS = [
-  { value: '', label: 'All Severities' },
-  { value: 'minor', label: 'Minor' },
-  { value: 'moderate', label: 'Moderate' },
-  { value: 'serious', label: 'Serious' },
-]
+const TABLE_ID = 'incidents'
+const DEFAULT_LIMIT = 20
+const BULK_LIMIT = 100
 
 export function IncidentsPage() {
   usePageTitle('Incidents')
   const t = useT()
   const can = useCan('incidents')
+  const canViewStudent = useCan('students').view
   const queryClient = useQueryClient()
-
   const {
     page,
     search,
     typeFilter,
     severityFilter,
     statusFilter,
+    sort,
+    order,
     setPage,
     setSearch,
     setTypeFilter,
     setSeverityFilter,
     setStatusFilter,
+    setSort,
   } = useIncidentsStore()
+  const limit = useTablePrefsStore((s) => s.limits[TABLE_ID] ?? DEFAULT_LIMIT)
 
-  const [addModal, setAddModal] = useState(false)
-  const [editingIncident, setEditingIncident] = useState<Incident | null | undefined>(undefined)
+  // "View all incidents" on a student profile lands here with ?student_id=
+  const [params, setParams] = useSearchParams()
+  const studentId = params.get('student_id') ?? undefined
+
+  const [deleting, setDeleting] = useState<Incident | null>(null)
+
+  const filters = {
+    search,
+    type: typeFilter,
+    severity: severityFilter,
+    status: statusFilter,
+    student_id: studentId,
+    sort,
+    order,
+  }
 
   const { data, isLoading, isFetching } = useQuery({
-    queryKey: ['incidents', { page, search, typeFilter, severityFilter, statusFilter }],
-    queryFn: () =>
-      incidentsApi.getAll({
-        page,
-        limit: LIMIT,
-        search: search || undefined,
-        type: typeFilter || undefined,
-        severity: severityFilter || undefined,
-        status: statusFilter || undefined,
-      }),
+    queryKey: ['incidents', { page, limit, ...filters }],
+    queryFn: () => incidentsApi.getAll({ page, limit, ...filters }),
     placeholderData: (prev) => prev,
+    staleTime: 30_000,
   })
+  const incidents = data?.data ?? []
+  const meta = data?.meta
 
-  const deleteMutation = useMutation({
-    mutationFn: (id: string) => incidentsApi.delete(id),
-    onMutate: async (id: string) => {
-      await queryClient.cancelQueries({ queryKey: ['incidents'] })
-      const snapshot = queryClient.getQueriesData({ queryKey: ['incidents'] })
-      queryClient.setQueriesData({ queryKey: ['incidents'] }, (old: unknown) => {
-        const oldData = old as { data: Incident[]; meta: { total: number } } | undefined
-        if (!oldData?.data) return old
-        return {
-          ...oldData,
-          data: oldData.data.filter((item) => item.id !== id),
-          meta: { ...oldData.meta, total: Math.max(0, (oldData.meta?.total ?? 1) - 1) },
-        }
+  // Warm the next page so paging feels instant
+  useEffect(() => {
+    if (data && page < data.meta.totalPages) {
+      const next = {
+        page: page + 1,
+        limit,
+        search,
+        type: typeFilter,
+        severity: severityFilter,
+        status: statusFilter,
+        student_id: studentId,
+        sort,
+        order,
+      }
+      queryClient.prefetchQuery({
+        queryKey: ['incidents', next],
+        queryFn: () => incidentsApi.getAll(next),
+        staleTime: 30_000,
       })
-      return { snapshot }
+    }
+  }, [
+    data,
+    page,
+    limit,
+    search,
+    typeFilter,
+    severityFilter,
+    statusFilter,
+    studentId,
+    sort,
+    order,
+    queryClient,
+  ])
+
+  const { mutate: setStatus } = useMutation({
+    mutationFn: async ({ ids, status }: { ids: string[]; status: IncidentStatus }) => {
+      if (ids.length === 1) {
+        await incidentsApi.update(ids[0], { status })
+        return 1
+      }
+      let updated = 0
+      for (const group of chunk(ids, BULK_LIMIT)) {
+        updated += (await incidentsApi.bulkStatus(group, status)).updated
+      }
+      return updated
     },
-    onSuccess: () => {
-      toast.success(t('incidentDeleted'))
+    onSuccess: (updated) => {
+      toast.success(updated === 1 ? 'Status updated' : `Status updated for ${updated} reports`)
     },
-    onError: (_err, _id, ctx) => {
-      const context = ctx as { snapshot: [unknown, unknown][] } | undefined
-      context?.snapshot?.forEach(([key, data]) =>
-        queryClient.setQueryData(key as Parameters<typeof queryClient.setQueryData>[0], data)
-      )
-      toast.error('Failed to remove incident. Please try again.')
+    onError: () => {
+      toast.error('Failed to update status. Please try again.')
     },
     onSettled: () => {
       queryClient.invalidateQueries({ queryKey: ['incidents'] })
+      queryClient.invalidateQueries({ queryKey: ['incidents-student'] })
     },
   })
 
-  const incidents = data?.data ?? []
-  const totalPages = data?.meta?.totalPages ?? 1
-  const total = data?.meta?.total ?? 0
+  const changeStatus = useCallback(
+    (incident: Incident, status: IncidentStatus) => setStatus({ ids: [incident.id], status }),
+    [setStatus]
+  )
+  const columns = useIncidentColumns({
+    canEdit: can.edit,
+    onStatusChange: can.edit ? changeStatus : undefined,
+  })
 
-  const statusTabs = [
-    { value: '', label: 'All' },
-    { value: 'open', label: 'Open' },
-    { value: 'resolved', label: t('resolved') },
-  ]
+  const remove = useOptimisticRemove({
+    queryKey: ['incidents'],
+    remove: async (ids) => {
+      if (ids.length === 1) return incidentsApi.delete(ids[0])
+      for (const group of chunk(ids, BULK_LIMIT)) await incidentsApi.bulkDelete(group)
+    },
+    successMessage: (n) => (n === 1 ? 'Incident report removed' : `${n} incident reports removed`),
+    errorMessage: 'Failed to remove incident reports. Please try again.',
+    alsoInvalidate: [['incidents-student']],
+  })
+
+  const fetchAll = () =>
+    fetchAllPages((p, l) => incidentsApi.getAll({ ...filters, page: p, limit: l }))
+
+  const statusOptions = useMemo(
+    () =>
+      INCIDENT_STATUSES.map((s) => ({
+        value: s,
+        label: t(INCIDENT_STATUS[s].label),
+        tone: INCIDENT_STATUS[s].tone,
+      })),
+    [t]
+  )
+  const hasFilters = Boolean(search || typeFilter || severityFilter)
+  const hasActions = can.edit || can.delete || canViewStudent
+  // The student filter has no name until a row arrives
+  const studentName = studentId ? incidents[0]?.students?.full_name : undefined
+
+  const actions = (incident: Incident, variant: 'table' | 'menu') => (
+    <IncidentRowActions
+      incident={incident}
+      variant={variant}
+      canEdit={can.edit}
+      canViewStudent={canViewStudent}
+      onDelete={can.delete ? setDeleting : undefined}
+    />
+  )
 
   return (
-    <div className="p-4 md:p-8 space-y-6">
-      {/* Header */}
-      <div className="flex flex-col gap-4 md:flex-row md:items-center md:justify-between">
-        <div className="flex items-center gap-3">
-          <div className="w-10 h-10 rounded-xl bg-red-100 dark:bg-red-900/30 flex items-center justify-center">
-            <ShieldAlert className="w-5 h-5 text-red-600 dark:text-red-400" />
-          </div>
-          <div>
-            <h1 className="text-2xl md:text-3xl font-fun font-bold text-gray-900 dark:text-gray-100">
-              {t('incidentReports')}
-            </h1>
-            {total > 0 && (
-              <p className="text-sm text-gray-500 dark:text-gray-400">
-                {total} {total === 1 ? 'report' : 'reports'}
-              </p>
+    <div className="p-4 md:p-8 space-y-5">
+      <PageHeader
+        group={t('daily')}
+        title={t('incidents')}
+        subtitle={meta ? t('incidentsTotal', { n: meta.total }) : t('loading')}
+        actions={
+          can.create ? (
+            <Link
+              to={studentId ? `/admin/incidents/new?student=${studentId}` : '/admin/incidents/new'}
+              className={`${primaryButton} flex-1 md:flex-none`}
+            >
+              <Plus size={16} />
+              {t('newIncidentReport')}
+            </Link>
+          ) : undefined
+        }
+      />
+
+      <DataTable
+        tableId={TABLE_ID}
+        columns={columns}
+        rows={incidents}
+        isLoading={isLoading}
+        isFetching={isFetching}
+        sort={{ key: sort, order }}
+        onSortChange={(s) => setSort(s.key, s.order)}
+        page={page}
+        totalPages={meta?.totalPages ?? 0}
+        total={meta?.total ?? 0}
+        limit={limit}
+        limitOptions={[10, 20, 50, 100]}
+        onPageChange={setPage}
+        selectionKey={JSON.stringify(filters)}
+        tabs={
+          <StatusTabs
+            tabs={[{ value: '', label: t('all') }, ...statusOptions]}
+            value={statusFilter}
+            onChange={setStatusFilter}
+            count={meta?.total}
+          />
+        }
+        filters={
+          <>
+            <div className="w-full md:w-64">
+              <SearchBar
+                compact
+                value={search}
+                onChange={setSearch}
+                placeholder={t('searchIncidents')}
+              />
+            </div>
+            <FilterSelect
+              className="flex-1 md:flex-none"
+              label={t('incidentTypeShort')}
+              value={typeFilter}
+              onChange={setTypeFilter}
+              options={[
+                { value: '', label: t('all') },
+                ...INCIDENT_TYPES.map((it) => ({ value: it, label: t(INCIDENT_TYPE[it].label) })),
+              ]}
+            />
+            <FilterSelect
+              className="flex-1 md:flex-none"
+              label={t('severity')}
+              value={severityFilter}
+              onChange={setSeverityFilter}
+              options={[
+                { value: '', label: t('all') },
+                ...INCIDENT_SEVERITIES.map((s) => ({
+                  value: s,
+                  label: t(INCIDENT_SEVERITY[s].label),
+                })),
+              ]}
+            />
+            {studentId && (
+              <button
+                type="button"
+                onClick={() => {
+                  setParams({})
+                  setPage(1)
+                }}
+                className="h-9 inline-flex items-center gap-1.5 pl-3 pr-2 rounded-xl bg-wash-sky text-ink-sky text-sm font-extrabold"
+              >
+                {studentName ?? t('incidentOneStudent')}
+                <X size={14} />
+                <span className="sr-only">{t('clearFilters')}</span>
+              </button>
             )}
-          </div>
-        </div>
-        {can.create && (
-          <button
-            onClick={() => setAddModal(true)}
-            className="w-full md:w-auto flex items-center justify-center gap-2 bg-kinder-orange text-white px-5 py-2.5 rounded-xl font-semibold hover:opacity-90 transition-opacity"
-          >
-            <Plus size={18} />
-            {t('newIncidentReport')}
-          </button>
-        )}
-      </div>
-
-      {/* Filters */}
-      <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:flex-wrap">
-        <SearchBar value={search} onChange={setSearch} placeholder="Search by student name..." />
-        <select
-          value={typeFilter}
-          onChange={(e) => setTypeFilter(e.target.value)}
-          className="px-3 py-2 rounded-xl border border-gray-200 dark:border-gray-700 bg-white dark:bg-gray-900 text-sm text-gray-700 dark:text-gray-300 focus:outline-none focus:ring-2 focus:ring-kinder-orange/30"
-        >
-          {TYPE_OPTIONS.map((opt) => (
-            <option key={opt.value} value={opt.value}>
-              {opt.label}
-            </option>
-          ))}
-        </select>
-        <select
-          value={severityFilter}
-          onChange={(e) => setSeverityFilter(e.target.value)}
-          className="px-3 py-2 rounded-xl border border-gray-200 dark:border-gray-700 bg-white dark:bg-gray-900 text-sm text-gray-700 dark:text-gray-300 focus:outline-none focus:ring-2 focus:ring-kinder-orange/30"
-        >
-          {SEVERITY_OPTIONS.map((opt) => (
-            <option key={opt.value} value={opt.value}>
-              {opt.label}
-            </option>
-          ))}
-        </select>
-      </div>
-
-      {/* Status tabs */}
-      <div className="flex gap-1 border-b border-gray-200 dark:border-gray-800">
-        {statusTabs.map((tab) => (
-          <button
-            key={tab.value}
-            onClick={() => setStatusFilter(tab.value)}
-            className={`px-4 py-2 text-sm font-medium transition-colors rounded-t-lg ${
-              statusFilter === tab.value
-                ? 'text-kinder-orange border-b-2 border-kinder-orange'
-                : 'text-gray-500 dark:text-gray-400 hover:text-gray-700 dark:hover:text-gray-200'
-            }`}
-          >
-            {tab.label}
-          </button>
-        ))}
-      </div>
-
-      {/* Table */}
-      <div
-        className={`bg-white dark:bg-gray-900 rounded-3xl shadow-sm border-2 border-gray-200 dark:border-gray-800 overflow-hidden transition-opacity ${
-          isFetching && !isLoading ? 'opacity-60' : 'opacity-100'
-        }`}
-      >
-        <div className="overflow-x-auto">
-          <table className="w-full text-sm">
-            <thead className="bg-gray-50 dark:bg-gray-800/60 border-b border-gray-200 dark:border-gray-800">
-              <tr>
-                <th className="px-4 py-3 text-left text-xs font-semibold text-gray-500 dark:text-gray-400 uppercase tracking-wider whitespace-nowrap">
-                  {t('incidentDate')}
-                </th>
-                <th className="px-4 py-3 text-left text-xs font-semibold text-gray-500 dark:text-gray-400 uppercase tracking-wider whitespace-nowrap hidden md:table-cell">
-                  Time
-                </th>
-                <th className="px-4 py-3 text-left text-xs font-semibold text-gray-500 dark:text-gray-400 uppercase tracking-wider">
-                  Student
-                </th>
-                <th className="px-4 py-3 text-left text-xs font-semibold text-gray-500 dark:text-gray-400 uppercase tracking-wider hidden sm:table-cell">
-                  {t('incidentType')}
-                </th>
-                <th className="px-4 py-3 text-left text-xs font-semibold text-gray-500 dark:text-gray-400 uppercase tracking-wider">
-                  {t('severity')}
-                </th>
-                <th className="px-4 py-3 text-left text-xs font-semibold text-gray-500 dark:text-gray-400 uppercase tracking-wider hidden sm:table-cell">
-                  Status
-                </th>
-                <th className="px-4 py-3" />
-              </tr>
-            </thead>
-            <tbody className="divide-y divide-gray-100 dark:divide-gray-800">
-              {isLoading ? (
-                Array.from({ length: 5 }).map((_, i) => (
-                  <tr key={i} className="border-b border-gray-100 dark:border-gray-800">
-                    <td className="px-4 py-3">
-                      <div className="h-4 bg-gray-100 dark:bg-gray-800 rounded animate-shimmer w-24" />
-                    </td>
-                    <td className="px-4 py-3 hidden md:table-cell">
-                      <div className="h-4 bg-gray-100 dark:bg-gray-800 rounded animate-shimmer w-16" />
-                    </td>
-                    <td className="px-4 py-3">
-                      <div className="flex items-center gap-2.5">
-                        <div className="w-7 h-7 rounded-full bg-gray-100 dark:bg-gray-800 animate-shimmer" />
-                        <div className="h-4 bg-gray-100 dark:bg-gray-800 rounded animate-shimmer w-32" />
-                      </div>
-                    </td>
-                    <td className="px-4 py-3 hidden sm:table-cell">
-                      <div className="h-4 bg-gray-100 dark:bg-gray-800 rounded animate-shimmer w-20" />
-                    </td>
-                    <td className="px-4 py-3">
-                      <div className="h-5 bg-gray-100 dark:bg-gray-800 rounded-full animate-shimmer w-16" />
-                    </td>
-                    <td className="px-4 py-3 hidden sm:table-cell">
-                      <div className="h-5 bg-gray-100 dark:bg-gray-800 rounded-full animate-shimmer w-16" />
-                    </td>
-                    <td className="px-4 py-3">
-                      <div className="h-4 bg-gray-100 dark:bg-gray-800 rounded animate-shimmer w-12" />
-                    </td>
-                  </tr>
-                ))
-              ) : incidents.length === 0 ? (
-                <tr>
-                  <td colSpan={7} className="px-4 py-16 text-center">
-                    <div className="flex flex-col items-center gap-3">
-                      <div className="w-12 h-12 rounded-2xl bg-gray-100 dark:bg-gray-800 flex items-center justify-center">
-                        <ShieldAlert className="w-6 h-6 text-gray-400 dark:text-gray-500" />
-                      </div>
-                      <p className="text-gray-500 dark:text-gray-400 font-medium">
-                        {t('noIncidents')}
-                      </p>
-                    </div>
-                  </td>
-                </tr>
+            {hasFilters && (
+              <button
+                type="button"
+                onClick={() => {
+                  setSearch('')
+                  setTypeFilter('')
+                  setSeverityFilter('')
+                }}
+                className="h-9 px-2 text-xs font-extrabold text-gray-500 dark:text-gray-400 hover:text-red-500 dark:hover:text-red-400 transition-colors"
+              >
+                {t('clearFilters')}
+              </button>
+            )}
+          </>
+        }
+        rowActions={hasActions ? (i) => actions(i, 'table') : undefined}
+        mobileRow={(i) => (
+          <IncidentMobileRow
+            incident={i}
+            status={
+              can.edit ? (
+                <StatusSelect
+                  label={`${t('status')}: ${i.students?.full_name ?? ''}`}
+                  value={i.status}
+                  options={statusOptions}
+                  onChange={(value) => {
+                    const next = INCIDENT_STATUSES.find((s) => s === value)
+                    if (next && next !== i.status) changeStatus(i, next)
+                  }}
+                />
               ) : (
-                incidents.map((incident) => (
-                  <IncidentRow
-                    key={incident.id}
-                    incident={incident}
-                    onEdit={can.edit ? () => setEditingIncident(incident) : undefined}
-                    onDelete={can.delete ? () => deleteMutation.mutate(incident.id) : undefined}
-                  />
-                ))
-              )}
-            </tbody>
-          </table>
-        </div>
-      </div>
+                <StatusChip tone={INCIDENT_STATUS[i.status].tone}>
+                  {t(INCIDENT_STATUS[i.status].label)}
+                </StatusChip>
+              )
+            }
+          />
+        )}
+        mobileActions={hasActions ? (i) => actions(i, 'menu') : undefined}
+        emptyState={
+          <EmptyState
+            icon={ShieldAlert}
+            title={t('noIncidents')}
+            subtitle={search ? t('noResultsFor', { q: search }) : ''}
+          />
+        }
+        fetchAll={fetchAll}
+        exportName="incidents"
+        onBulkDelete={can.delete ? (ids) => remove.mutate(ids) : undefined}
+        bulkActions={
+          can.edit
+            ? ({ getIds, clear }) => (
+                <BulkMenu
+                  icon={RefreshCw}
+                  label={t('tableChangeStatus')}
+                  options={statusOptions}
+                  onSelect={async (value) => {
+                    const status = INCIDENT_STATUSES.find((s) => s === value)
+                    if (!status) return
+                    const ids = await getIds()
+                    clear()
+                    setStatus({ ids, status })
+                  }}
+                />
+              )
+            : undefined
+        }
+      />
 
-      {/* Pagination */}
-      {totalPages > 1 && (
-        <Pagination
-          page={page}
-          totalPages={totalPages}
-          total={data?.meta?.total ?? 0}
-          limit={20}
-          onPageChange={setPage}
-        />
-      )}
-
-      {/* Add / Edit modal */}
-      <IncidentModal
-        show={addModal || editingIncident !== undefined}
-        incident={editingIncident ?? null}
-        onClose={() => {
-          setAddModal(false)
-          setEditingIncident(undefined)
+      <DeleteDialog
+        show={!!deleting}
+        itemName={deleting?.students?.full_name ?? t('incidentReports')}
+        onConfirm={() => {
+          const id = deleting?.id
+          setDeleting(null)
+          if (id) remove.mutate([id])
         }}
+        onCancel={() => setDeleting(null)}
       />
     </div>
   )
