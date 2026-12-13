@@ -24,7 +24,7 @@ How students are created, edited, listed and linked to parents, and how the prof
 | Frontend | `frontend/src/store/studentsStore.ts`                 | page, search, filters, sort + order (modal fields are unused leftovers)                            |
 | API      | `studentsApi` in `frontend/src/lib/api.ts`            | getAll, getCount, getById, create, update, delete, bulkDelete, bulkStatus, bulkImport, getTimeline |
 
-Routes: `GET /count`, `GET /` (`?sort=&order=`), `GET /:id/timeline`, `GET /:id`, `POST /bulk` (CSV import), `POST /bulk-delete`, `POST /bulk-status`, `POST /`, `PUT /:id`, `DELETE /:id` (soft delete).
+Routes: `GET /count`, `GET /` (`?sort=&order=`), `GET /:id/timeline`, `GET /:id/enrolments`, `GET /:id`, `POST /bulk` (CSV import), `POST /bulk-delete`, `POST /bulk-status`, `POST /`, `PUT /:id`, `DELETE /:id` (soft delete).
 
 Shared table and entry shells: see `/admin-table`.
 
@@ -52,6 +52,8 @@ Shared table and entry shells: see `/admin-table`.
 **List search** uses `.ilike('full_name', ...)`; multi-column searches elsewhere use `orIlike()` from `lib/search.ts`.
 
 **Birthday filter** (`?birthday_today=true`) bypasses the table query and calls the `dashboard_birthdays_today` + `dashboard_birthday_count` RPCs instead.
+
+**Class history.** Any change to a student's `class_id`, `status` or `deleted_at` is recorded in `student_enrolments` by a database trigger, never by this route (see `/classes`). `GET /:id/enrolments` reads it for `ClassHistoryCard` on the profile.
 
 **Portal access** (access code, PIN, revoke) is per parent: `routes/parents.ts` + `parentsApi`. The student profile finds the parent with `parentsApi.getByStudent(id)` (returns `has_pin`, never the hash) and opens `GeneratePortalAccessModal` with that `parentId`.
 
@@ -97,4 +99,5 @@ Seven sources (attendance, portfolio entries, art wall, paid fees, report cards,
 - 2026-10-03: Changing the parent email on the form replaces the shown parent instead of adding a second one; earliest-link rule; POST/PUT responses show the saved parent; PUT returns 404 for a missing student.
 - 2026-10-03: `:id` params validated with `isValidUUID()` (400 `Invalid ID`); tests use UUID path ids (`SID`, `MISSING_ID`). An emailless shown parent gets the entered email instead of being replaced.
 - 2026-10-03: Timeline no longer drops events at page boundaries (`date|n` cursor, `lib/timeline.ts`); undated artworks placed on their upload day; incidents and report cards have id tie-breaks.
+- 2026-12-13: Class batch history: `GET /:id/enrolments` and `ClassHistoryCard`; rows come from the `students_sync_enrolment` trigger.
 - 2026-11-15: Pilot of the corporate admin table and entry page: StudentsPage is a `DataTable` (sort, column show/hide, density, CSV export, bulk delete/status); StudentModal and StudentCard removed in favour of `StudentFormPage` routes.

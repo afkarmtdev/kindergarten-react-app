@@ -39,6 +39,26 @@ Every admin listing uses one `DataTable`, and every add/edit form is a full page
 
 ---
 
+## Fitting a module that is not a plain list
+
+`DataTable` takes optional props so a module never needs its own table:
+
+| Prop                             | Use                                                                                       |
+| -------------------------------- | ----------------------------------------------------------------------------------------- |
+| `selectable`                     | Force tick boxes on or off (default: on when there is a bulk action or an export)         |
+| `isRowSelectable(row)`           | Rows that cannot be ticked or bulk-acted on (a closed class, a paid fee)                  |
+| `toolbarActions`                 | Extra toolbar buttons before Columns (month picker, Print, Reorder)                       |
+| `showColumnsMenu`, `showDensity` | Hide those tools on a table too small to need them                                        |
+| `onRowClick(row)`                | Whole row opens the record; clicks on links, buttons and inputs in the row are left alone |
+| `rowClassName(row)`              | Dim or tint a row (hidden item, closed record)                                            |
+| `footer`                         | Totals or a note under the rows                                                           |
+| `paginated={false}`              | A list that is not paged (one class, one day): no pager                                   |
+| `limitOptions`                   | Rows-per-page choices for this table                                                      |
+
+`Column` also takes `headerCell` (custom head content), `align: 'center'`, `wrap` (long text wraps) and `width` (Tailwind width classes). Put a thumbnail, an inline status select or a toggle in `cell`. When a module needs something these do not cover, add a prop to `DataTable`; never fork the table.
+
+---
+
 ## Gotchas
 
 - **Joined columns cannot be server-sorted** (class name, parent name): leave `sortKey` off. Sorting the current page client-side would lie across pages.
@@ -54,4 +74,5 @@ Every admin listing uses one `DataTable`, and every add/edit form is a full page
 
 ## Change log
 
+- 2026-12-13: Classes converted (second reference: year filter, rows that cannot be selected, a module action in the row). DataTable gained the customisation props above. User's call: every admin module moves to the data table.
 - 2026-11-15: Created with the Students pilot: shared DataTable, entry page shell, backend `listQuery` helpers.

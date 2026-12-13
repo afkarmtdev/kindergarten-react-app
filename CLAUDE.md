@@ -32,6 +32,7 @@ Unsure which bucket: say which one you think fits and why, then ask. Module know
 - `docs/backlog.md`: completed and remaining backlog
 - `docs/design/warm-storybook/README.md`: design tokens and canvas
 - `.claude/commands/landing.md`: landing page module and its visual rules
+- `.claude/commands/classes.md`: class batches, academic years, enrolment history and the year rollover
 
 ## Tech Stack
 
@@ -69,7 +70,10 @@ All tables with business data include **audit columns** (see Audit Trail section
 students       (id, full_name, date_of_birth, gender, class_id→classrooms, status[active|graduated|inactive], parent_name, parent_email, parent_phone, photo_url, access_code UNIQUE, portal_pin_hash, created_at, +audit)
                NOTE: class_name is NOT stored — derive via .select('*, classrooms(name)') join, then flattenClassroom() in backend
                NOTE: parent_name/parent_email/parent_phone are legacy and nullable (never written by the API) — parent info lives in parents via parent_students
-classrooms     (id, name, academic_year, status[active|graduated], teacher_name, capacity, created_at, +audit)
+classrooms     (id, name, academic_year, status[active|graduated], level[4|5|6] nullable, teacher_id→staff_accounts nullable, teacher_name, capacity, created_at, +audit)
+               One row = one batch (a class for one academic year). status graduated = closed for the year. teacher_name is always set (copied from the login when teacher_id is). See /classes skill
+student_enrolments (id, student_id→students, class_id→classrooms, started_on, ended_on, outcome[promoted|transferred|graduated|withdrawn], created_at, +audit)
+               Batch history. Written ONLY by the students_sync_enrolment trigger (on students insert, or class_id/status/deleted_at change); one open row (ended_on NULL) per student
 attendance     (id, student_id→students, date, status[present|absent|late|excused], notes, recorded_by, created_at, +audit)
                UNIQUE(student_id, date); has audit columns but NO soft-delete (daily records are overwritten, not deleted)
 gallery_items  (id, photo_url, caption, display_order, is_visible, created_at, +audit)
@@ -97,7 +101,7 @@ parent_sessions    (id, parent_id→parents, token_hash UNIQUE, device_id, devic
                    RLS: authenticated only; NO soft-delete (sessions are ephemeral, hard delete on logout/revoke)
 inquiries          (id, parent_name, child_name, child_age, phone, message, status[new|contacted|enrolled|closed], created_at, modified_at, modified_by, deleted_at, deleted_by)
                    Public INSERT (rate-limited); authenticated SELECT + PUT status
-school_info        (id, school_name, address, phone, email, logo_url, principal_name, registration_number, whatsapp_number, operating_hours jsonb, google_maps_embed_url, facebook_url, instagram_url, landing_content jsonb, updated_at, created_by, modified_by)
+school_info        (id, school_name, address, phone, email, logo_url, principal_name, registration_number, whatsapp_number, operating_hours jsonb, google_maps_embed_url, facebook_url, instagram_url, landing_content jsonb, current_academic_year, updated_at, created_by, modified_by)
                    Single-row config; no soft-delete
                    landing_content = { hero (incl. video_url), about, stats, features, team, registration (enabled + qr_url) } — see LandingContent in packages/types; validated by backend/src/lib/landingContent.ts
 daily_reports      (id, student_id→students, report_date date, meals_eaten, nap_minutes, toilet_count, mood, activity_note, photo_url, recorded_by, created_at, +audit)
