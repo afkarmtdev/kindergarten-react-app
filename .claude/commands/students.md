@@ -88,7 +88,7 @@ Seven sources (attendance, portfolio entries, art wall, paid fees, report cards,
 
 ## Open issues
 
-- None known.
+- `StudentPhotoField` deletes the old photo from storage as soon as a new one is uploaded, before Save. Discarding the form then leaves the student pointing at a deleted file (broken photo). `AnnouncementBannerField` (announcement-form) shows the fix: only delete an unsaved upload at once, and the saved file after a successful save. Found 2026-12-13.
 
 ---
 

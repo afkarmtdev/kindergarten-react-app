@@ -83,6 +83,7 @@ When a module needs something these do not cover, add a prop to `DataTable`; nev
 
 ## Change log
 
+- 2026-12-13: Announcements converted (a card grid before). Patterns: tabs on a derived state (Live/Expired from the end date), a toggle in a cell (Pinned) with a matching bulk menu (`/bulk-pin`), a 16:9 thumbnail in the primary column with a category tile as fallback, and crop-first image upload on an entry page that deletes the saved file only after a successful save.
 - 2026-12-13: Incidents converted. Patterns: an entry page opened from another page with a preset (`/new?student=<id>` plus `state.from` to return there), a filter that lives in the URL (`?student_id=`), and export-only columns (`defaultHidden` with `csv`) for long text fields.
 - 2026-12-13: Inquiries converted. New: `StatusSelect` for a status change in the row, with the same mutation serving the bulk menu. A module with no add/edit popup still gets an entry page when its rows have fields worth correcting.
 - 2026-12-13: Fee plans converted (a card grid before): the smallest example of list plus entry page, with a row action that opens a dialog (Use plan).

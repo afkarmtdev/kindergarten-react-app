@@ -551,15 +551,33 @@ export const parentsApi = {
 }
 
 export const announcementsApi = {
-  getAll: (filters: { page?: number; limit?: number; search?: string; category?: string } = {}) =>
+  getAll: (
+    filters: {
+      page?: number
+      limit?: number
+      search?: string
+      category?: string
+      /** live: still shown to families. expired: past its end date */
+      state?: string
+      sort?: string
+      order?: 'asc' | 'desc'
+    } = {}
+  ) =>
     api
       .get('/announcements', { params: filters })
       .then((r) => r.data as PaginatedResponse<import('@/types').Announcement>),
   getById: (id: string) =>
     api.get(`/announcements/${id}`).then((r) => r.data as import('@/types').Announcement),
-  create: (data: unknown) => api.post('/announcements', data).then((r) => r.data),
-  update: (id: string, data: unknown) => api.put(`/announcements/${id}`, data).then((r) => r.data),
+  create: (data: Record<string, unknown>) => api.post('/announcements', data).then((r) => r.data),
+  update: (id: string, data: Record<string, unknown>) =>
+    api.put(`/announcements/${id}`, data).then((r) => r.data),
   delete: (id: string) => api.delete(`/announcements/${id}`).then((r) => r.data),
+  bulkDelete: (ids: string[]) =>
+    api.post<{ updated: number }>('/announcements/bulk-delete', { ids }).then((r) => r.data),
+  bulkPin: (ids: string[], isPinned: boolean) =>
+    api
+      .post<{ updated: number }>('/announcements/bulk-pin', { ids, is_pinned: isPinned })
+      .then((r) => r.data),
   getPublic: () =>
     publicApi
       .get('/public/announcements')

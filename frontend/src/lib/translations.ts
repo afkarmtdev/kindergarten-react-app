@@ -287,7 +287,7 @@ export const translations = {
     // Admin — Announcements
     announcements: 'Announcements',
     addAnnouncement: 'Add Announcement',
-    editAnnouncement: 'Edit Announcement',
+    editAnnouncement: 'Edit announcement',
     noAnnouncementsFound: 'No announcements yet',
     addFirstAnnouncement: 'Post your first announcement to get started!',
     announcementTitle: 'Title',
@@ -1442,6 +1442,36 @@ export const translations = {
     incidentPhotoLink: 'Photo link',
     incidentPhotoLinkHelp: 'Optional. A web address of a photo taken at the time.',
     incidentBadUrl: 'Enter a full web address, starting with https://',
+
+    // Announcements table and entry page
+    announcementsTotal: '{n} announcements',
+    newAnnouncement: 'New announcement',
+    searchAnnouncements: 'Search title or message...',
+    announcementLive: 'Live',
+    announcementPosted: 'Posted',
+    announcementEnds: 'Ends',
+    announcementNoEnd: 'No end date',
+    announcementPin: 'Pin to top',
+    announcementUnpin: 'Unpin',
+    announcementPinMenu: 'Pin or unpin',
+    announcementPostCreate: 'Post announcement',
+    announcementDelete: 'Delete announcement',
+    announcementNotFound: 'Announcement not found',
+    backToAnnouncements: 'Back to announcements',
+    announcementMessageHelp:
+      'What families read on the website and in the parent portal. Keep the title short.',
+    announcementShowSection: 'Category and timing',
+    announcementShowHelp:
+      'Pinned posts stay at the top. After the end date a post leaves the website and the portal, and stays here under Expired.',
+    announcementEndDate: 'End date',
+    announcementEndDateHelp: 'Optional. Leave it empty to keep the post up until you delete it.',
+    announcementClearEnd: 'Clear end date',
+    announcementPinNo: 'Normal',
+    announcementPinYes: 'Pinned to top',
+    announcementBannerSection: 'Banner image',
+    announcementBannerHelp:
+      'Optional. Shown across the top of the post. You crop it to a wide 16:9 frame before upload.',
+    announcementRemoveBanner: 'Remove banner',
   },
 
   ms: {
@@ -1734,7 +1764,7 @@ export const translations = {
     // Admin — Announcements
     announcements: 'Pengumuman',
     addAnnouncement: 'Tambah Pengumuman',
-    editAnnouncement: 'Edit Pengumuman',
+    editAnnouncement: 'Edit pengumuman',
     noAnnouncementsFound: 'Tiada pengumuman lagi',
     addFirstAnnouncement: 'Hantar pengumuman pertama anda untuk bermula!',
     announcementTitle: 'Tajuk',
@@ -2899,6 +2929,37 @@ export const translations = {
     incidentPhotoLink: 'Pautan gambar',
     incidentPhotoLinkHelp: 'Pilihan. Alamat web gambar yang diambil ketika kejadian.',
     incidentBadUrl: 'Masukkan alamat web penuh, bermula dengan https://',
+
+    // Announcements table and entry page
+    announcementsTotal: '{n} pengumuman',
+    newAnnouncement: 'Pengumuman baru',
+    searchAnnouncements: 'Cari tajuk atau mesej...',
+    announcementLive: 'Disiarkan',
+    announcementPosted: 'Tarikh siar',
+    announcementEnds: 'Berakhir',
+    announcementNoEnd: 'Tiada tarikh tamat',
+    announcementPin: 'Tanda di atas',
+    announcementUnpin: 'Buang tanda',
+    announcementPinMenu: 'Tanda atau buang tanda',
+    announcementPostCreate: 'Siarkan pengumuman',
+    announcementDelete: 'Padam pengumuman',
+    announcementNotFound: 'Pengumuman tidak dijumpai',
+    backToAnnouncements: 'Kembali ke pengumuman',
+    announcementMessageHelp:
+      'Apa yang dibaca oleh keluarga di laman web dan portal ibu bapa. Pastikan tajuk ringkas.',
+    announcementShowSection: 'Kategori dan tempoh',
+    announcementShowHelp:
+      'Pengumuman yang ditanda kekal di atas. Selepas tarikh tamat, ia hilang dari laman web dan portal, dan kekal di sini di bawah Tamat.',
+    announcementEndDate: 'Tarikh tamat',
+    announcementEndDateHelp:
+      'Pilihan. Biarkan kosong untuk mengekalkannya sehingga anda memadamnya.',
+    announcementClearEnd: 'Kosongkan tarikh tamat',
+    announcementPinNo: 'Biasa',
+    announcementPinYes: 'Ditanda di atas',
+    announcementBannerSection: 'Imej banner',
+    announcementBannerHelp:
+      'Pilihan. Dipaparkan di bahagian atas pengumuman. Anda memangkasnya kepada bingkai lebar 16:9 sebelum dimuat naik.',
+    announcementRemoveBanner: 'Buang banner',
   },
 } as const
 

@@ -13,7 +13,7 @@ kindergarten-app/
 │       │   ├── attendance.ts  # GET by date (paginated), bulk POST, stats summary, trend
 │       │   ├── classes.ts     # CRUD + paginated GET (?page, limit, search)
 │       │   ├── gallery.ts           # CRUD + paginated GET (?page, limit, search)
-│       │   ├── announcements.ts     # CRUD + paginated GET (?page, limit, search, category); pinned-first ordering
+│       │   ├── announcements.ts     # List (?search, category, state live|expired, sort, order; limit up to 100), CRUD, /bulk-delete, /bulk-pin; pinned first, newest next
 │       │   ├── documentNumbering.ts # GET/PUT /api/document-numbering/:type; exports generateNextNumber()
 │       │   ├── fees.ts              # CRUD for fee_plans + fee_records; /payment, /generate, /export, /summary; report endpoints (class-sheet, monthly-report, annual-report)
 │       │   ├── testimonials.ts      # CRUD + GET /public (no auth, visible only)
@@ -98,10 +98,14 @@ kindergarten-app/
 │       │   │       ├── AttendanceRow.tsx       # Single student table row with status-mark buttons
 │       │   │       └── AttendancePrintView.tsx # Print-friendly attendance sheet
 │       │   ├── announcements/
-│       │   │   ├── AnnouncementsPage.tsx # Grid, 9/page, search+category filter, pinned/expired badges
-│       │   │   ├── constants.ts          # CATEGORY_COLORS, CATEGORY_GRADIENTS, isExpired(), formatDate()
-│       │   │   └── components/
-│       │   │       └── AnnouncementCard.tsx # Card with category badge, pin/expiry, edit/delete
+│       │   │   ├── AnnouncementsPage.tsx      # DataTable: Live/Expired tabs, category filter, inline and bulk pin, export, bulk delete
+│       │   │   ├── useAnnouncementColumns.tsx # Columns; sort keys match the backend whitelist
+│       │   │   ├── announcementMeta.ts        # Categories (label, wash), announcementToday(), isAnnouncementExpired()
+│       │   │   └── components/                # AnnouncementThumb, TitleCell, CategoryPill, PinToggle, MobileRow, RowActions
+│       │   ├── announcement-form/
+│       │   │   ├── AnnouncementFormPage.tsx   # /admin/announcements/new and /:id/edit
+│       │   │   ├── bannerStorage.ts           # announcement-banners bucket: path of a banner, delete one
+│       │   │   └── components/AnnouncementBannerField.tsx # 16:9 crop-first banner upload
 │       │   ├── student-profile/
 │       │   │   ├── StudentProfilePage.tsx # /admin/students/:id — orchestrator
 │       │   │   ├── constants.ts           # STATUS_CONFIG, Status type
@@ -170,7 +174,7 @@ kindergarten-app/
 │       │   ├── classesStore.ts       # page, search, modal state
 │       │   ├── attendanceStore.ts    # selectedDate, page, statusFilter, pendingChanges (includes notes)
 │       │   ├── galleryStore.ts       # page, search
-│       │   ├── announcementsStore.ts # page, search, categoryFilter
+│       │   ├── announcementsStore.ts # page, search, categoryFilter, stateFilter, sort, order
 │       │   ├── feesStore.ts          # page, search, statusFilter, monthFilter, classFilter, sort, order
 │       │   ├── feePlansStore.ts      # page, search
 │       │   ├── testimonialsStore.ts  # page, search
@@ -195,7 +199,6 @@ kindergarten-app/
 │       │   │   ├── StudentModal.tsx       # Add/Edit student form — full validation, dark mode, i18n
 │       │   │   ├── ClassModal.tsx         # Add/Edit classroom form — full validation, dark mode, i18n
 │       │   │   ├── GalleryModal.tsx       # Add/Edit gallery photo — file upload, caption, order, visibility
-│       │   │   ├── AnnouncementModal.tsx  # Add/Edit announcement — title, body, category, banner upload, pinned, expiry
 │       │   │   ├── GenerateFeesModal.tsx  # 3-step: pick plan → pick target (class/all) → confirm bulk generate
 │       │   │   ├── RecordPaymentModal.tsx # Record payment — shows balance, amount input, assigns receipt number
 │       │   │   ├── ReceiptView.tsx        # Printable receipt — window.print() + @media print CSS

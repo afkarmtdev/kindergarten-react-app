@@ -255,19 +255,37 @@ describe('parentsStore', () => {
 })
 
 // ═════════════════════════════════════════════════════════════════════════════
-// announcementsStore — page, search, categoryFilter
+// announcementsStore — page, search, category and state filters, sort
 // ═════════════════════════════════════════════════════════════════════════════
 
 describe('announcementsStore', () => {
-  beforeEach(() => {
-    useAnnouncementsStore.setState({ page: 1, search: '', categoryFilter: '' })
-  })
+  beforeEach(() => useAnnouncementsStore.getState().reset())
 
-  test('defaults: page 1, empty search and filter', () => {
+  test('defaults: page 1, empty search and filters', () => {
     const s = useAnnouncementsStore.getState()
     expect(s.page).toBe(1)
     expect(s.search).toBe('')
     expect(s.categoryFilter).toBe('')
+    expect(s.stateFilter).toBe('')
+  })
+
+  test('sorts pinned first; setSort resets page to 1', () => {
+    expect(useAnnouncementsStore.getState()).toMatchObject({ sort: 'is_pinned', order: 'desc' })
+    useAnnouncementsStore.getState().setPage(3)
+    useAnnouncementsStore.getState().setSort('created_at', 'asc')
+    expect(useAnnouncementsStore.getState()).toMatchObject({
+      sort: 'created_at',
+      order: 'asc',
+      page: 1,
+    })
+  })
+
+  test('setStateFilter resets page to 1', () => {
+    useAnnouncementsStore.getState().setPage(2)
+    useAnnouncementsStore.getState().setStateFilter('expired')
+    const s = useAnnouncementsStore.getState()
+    expect(s.stateFilter).toBe('expired')
+    expect(s.page).toBe(1)
   })
 
   test('setSearch resets page to 1', () => {

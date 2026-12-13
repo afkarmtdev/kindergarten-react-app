@@ -86,6 +86,10 @@ const SPECIAL_RULES: Rule[] = [
   rule('POST', '/incidents/bulk-delete', can('incidents', 'delete')),
   rule('POST', '/incidents/bulk-status', can('incidents', 'edit')),
 
+  // Announcements: pinning is a change to existing posts
+  rule('POST', '/announcements/bulk-delete', can('announcements', 'delete')),
+  rule('POST', '/announcements/bulk-pin', can('announcements', 'edit')),
+
   // Enquiries
   rule('POST', '/inquiries/bulk-delete', can('inquiries', 'delete')),
   rule('POST', '/inquiries/bulk-status', can('inquiries', 'edit')),
