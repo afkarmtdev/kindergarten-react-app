@@ -12,7 +12,7 @@ kindergarten-app/
 │       │   ├── students.ts    # CRUD + paginated GET (?page, limit, search, class_id, gender, status); POST /bulk; GET /:id/timeline (cursor-paginated); portal access lives on parents.ts
 │       │   ├── attendance.ts  # GET by date (paginated), bulk POST, stats summary, trend
 │       │   ├── classes.ts     # CRUD + paginated GET (?page, limit, search)
-│       │   ├── gallery.ts           # CRUD + paginated GET (?page, limit, search)
+│       │   ├── gallery.ts           # List (?search, visibility shown|hidden, sort, order; limit up to 100), CRUD, /bulk-delete, /bulk-visibility; display order first, newest next
 │       │   ├── announcements.ts     # List (?search, category, state live|expired, sort, order; limit up to 100), CRUD, /bulk-delete, /bulk-pin; pinned first, newest next
 │       │   ├── documentNumbering.ts # GET/PUT /api/document-numbering/:type; exports generateNextNumber()
 │       │   ├── fees.ts              # CRUD for fee_plans + fee_records; /payment, /generate, /export, /summary; report endpoints (class-sheet, monthly-report, annual-report)
@@ -149,7 +149,11 @@ kindergarten-app/
 │       │   ├── testimonial-form/TestimonialFormPage.tsx # /admin/testimonials/new and /:id/edit
 │       │   ├── LoginPage.tsx          # Admin login form (dark mode aware)
 │       │   ├── ClassesPage.tsx        # Grid, 9/page, capacity bar, add/edit modal wired
-│       │   ├── GalleryPage.tsx        # Grid, 9/page, photo thumbnail, visible badge, add/edit modal wired
+│       │   ├── gallery/
+│       │   │   ├── GalleryPage.tsx        # DataTable: 4:3 thumbnail opens the lightbox, Shown/Hidden tabs, inline and bulk show/hide, export, bulk delete
+│       │   │   ├── useGalleryColumns.tsx  # Columns; sort keys match the backend whitelist
+│       │   │   └── components/            # GalleryThumb, GalleryCaptionCell, GalleryMobileRow, GalleryRowActions
+│       │   ├── gallery-form/GalleryFormPage.tsx # /admin/gallery/new and /:id/edit
 │       │   ├── fee-plans/FeePlansPage.tsx  # Fee plans DataTable (sort, type filter, export, bulk delete, "Use plan"); entry page in fee-plan-form/
 │       │   ├── FeeStatementPage.tsx   # /admin/fees/statement/:studentId — annual printable statement + ledger toggle
 │       │   ├── AnnualReportPage.tsx   # /admin/fees/annual-report — school-wide annual financial summary
@@ -172,7 +176,7 @@ kindergarten-app/
 │       │   ├── studentsStore.ts      # page, search, classFilter, genderFilter, modal state
 │       │   ├── classesStore.ts       # page, search, modal state
 │       │   ├── attendanceStore.ts    # selectedDate, page, statusFilter, pendingChanges (includes notes)
-│       │   ├── galleryStore.ts       # page, search
+│       │   ├── galleryStore.ts       # page, search, visibilityFilter, sort, order
 │       │   ├── announcementsStore.ts # page, search, categoryFilter, stateFilter, sort, order
 │       │   ├── feesStore.ts          # page, search, statusFilter, monthFilter, classFilter, sort, order
 │       │   ├── feePlansStore.ts      # page, search
@@ -199,7 +203,6 @@ kindergarten-app/
 │       │   ├── admin/
 │       │   │   ├── StudentModal.tsx       # Add/Edit student form — full validation, dark mode, i18n
 │       │   │   ├── ClassModal.tsx         # Add/Edit classroom form — full validation, dark mode, i18n
-│       │   │   ├── GalleryModal.tsx       # Add/Edit gallery photo — file upload, caption, order, visibility
 │       │   │   ├── GenerateFeesModal.tsx  # 3-step: pick plan → pick target (class/all) → confirm bulk generate
 │       │   │   ├── RecordPaymentModal.tsx # Record payment — shows balance, amount input, assigns receipt number
 │       │   │   ├── ReceiptView.tsx        # Printable receipt — window.print() + @media print CSS

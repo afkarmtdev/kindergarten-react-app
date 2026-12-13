@@ -94,6 +94,10 @@ const SPECIAL_RULES: Rule[] = [
   rule('POST', '/testimonials/bulk-delete', can('testimonials', 'delete')),
   rule('POST', '/testimonials/bulk-visibility', can('testimonials', 'edit')),
 
+  // Gallery: showing or hiding is a change to existing photos
+  rule('POST', '/gallery/bulk-delete', can('gallery', 'delete')),
+  rule('POST', '/gallery/bulk-visibility', can('gallery', 'edit')),
+
   // Enquiries
   rule('POST', '/inquiries/bulk-delete', can('inquiries', 'delete')),
   rule('POST', '/inquiries/bulk-status', can('inquiries', 'edit')),

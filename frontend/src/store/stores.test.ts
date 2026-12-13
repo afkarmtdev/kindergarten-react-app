@@ -379,6 +379,25 @@ describe('feesStore', () => {
 describe('galleryStore', () => {
   beforeEach(() => useGalleryStore.getState().reset())
 
+  test('defaults: page 1, everything shown, website order', () => {
+    expect(useGalleryStore.getState()).toMatchObject({
+      page: 1,
+      search: '',
+      visibilityFilter: '',
+      sort: 'display_order',
+      order: 'asc',
+    })
+  })
+
+  test('setVisibilityFilter and setSort reset page to 1', () => {
+    useGalleryStore.getState().setPage(3)
+    useGalleryStore.getState().setVisibilityFilter('hidden')
+    expect(useGalleryStore.getState()).toMatchObject({ visibilityFilter: 'hidden', page: 1 })
+    useGalleryStore.getState().setPage(2)
+    useGalleryStore.getState().setSort('caption', 'desc')
+    expect(useGalleryStore.getState()).toMatchObject({ sort: 'caption', order: 'desc', page: 1 })
+  })
+
   test('setSearch resets page to 1', () => {
     useGalleryStore.getState().setPage(3)
     useGalleryStore.getState().setSearch('event')
@@ -390,10 +409,15 @@ describe('galleryStore', () => {
   test('reset returns to initial state', () => {
     useGalleryStore.getState().setPage(5)
     useGalleryStore.getState().setSearch('photo')
+    useGalleryStore.getState().setVisibilityFilter('shown')
+    useGalleryStore.getState().setSort('created_at', 'desc')
     useGalleryStore.getState().reset()
-    const s = useGalleryStore.getState()
-    expect(s.page).toBe(1)
-    expect(s.search).toBe('')
+    expect(useGalleryStore.getState()).toMatchObject({
+      page: 1,
+      search: '',
+      visibilityFilter: '',
+      sort: 'display_order',
+    })
   })
 })
 

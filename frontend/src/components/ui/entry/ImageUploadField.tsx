@@ -24,6 +24,11 @@ interface ImageUploadFieldProps {
   removeLabel?: string
   /** Line under the buttons, e.g. the crop hint */
   help?: string
+  /** Marks the empty frame red, e.g. a required image that is missing. The message comes
+   *  from the FormField the page wraps this in */
+  invalid?: boolean
+  /** false hides Remove, for a record that cannot exist without its image (Change still works) */
+  removable?: boolean
 }
 
 const PREVIEW: Record<CropShape, string> = {
@@ -50,6 +55,8 @@ export function ImageUploadField({
   changeLabel,
   removeLabel,
   help,
+  invalid = false,
+  removable = true,
 }: ImageUploadFieldProps) {
   const t = useT()
   const inputRef = useRef<HTMLInputElement>(null)
@@ -92,7 +99,11 @@ export function ImageUploadField({
       className={`${PREVIEW[shape]} shrink-0 overflow-hidden flex items-center justify-center ${
         value
           ? 'bg-gray-100 dark:bg-gray-800'
-          : 'border-2 border-dashed border-gray-300 dark:border-gray-700 text-gray-400 dark:text-gray-500'
+          : `border-2 border-dashed text-gray-400 dark:text-gray-500 ${
+              invalid
+                ? 'border-red-400 dark:border-red-500'
+                : 'border-gray-300 dark:border-gray-700'
+            }`
       }`}
     >
       {value ? (
@@ -130,7 +141,7 @@ export function ImageUploadField({
               ? (changeLabel ?? t('changePhoto'))
               : (uploadLabel ?? t('uploadPhoto'))}
         </button>
-        {value && !uploading && (
+        {value && !uploading && removable && (
           <button
             type="button"
             onClick={() => {

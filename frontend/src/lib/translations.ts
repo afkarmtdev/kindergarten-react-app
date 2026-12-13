@@ -259,8 +259,8 @@ export const translations = {
 
     // Admin — Gallery management
     gallery: 'Gallery',
-    addPhoto: 'Add Photo',
-    editPhoto: 'Edit Photo',
+    addPhoto: 'Add photo',
+    editPhoto: 'Edit photo',
     caption: 'Caption',
     displayOrder: 'Display Order',
     isVisible: 'Visible',
@@ -1496,6 +1496,28 @@ export const translations = {
       'A hidden quote stays here but leaves the website. Lower numbers show first; equal numbers show newest first.',
     testimonialPhotoHelp: 'Optional. You crop it to a circle before upload.',
     displayOrderInvalid: 'Use a whole number from 0 to 9999',
+    // Gallery table and entry page
+    galleryTotal: '{n} photos',
+    newPhoto: 'New photo',
+    searchGallery: 'Search captions...',
+    galleryNoCaption: 'No caption',
+    galleryCaption: 'Caption',
+    galleryOrder: 'Display order',
+    galleryOrderShort: 'Order',
+    galleryVisible: 'Visible on website',
+    galleryAdded: 'Added',
+    galleryPhotoLink: 'Photo link',
+    galleryDelete: 'Delete photo',
+    galleryNotFound: 'Photo not found',
+    backToGallery: 'Back to gallery',
+    galleryPhotoHelp:
+      'You crop it to a 4:3 frame before upload, the frame the website shows it in.',
+    galleryPhotoRequired: 'Upload a photo',
+    galleryCaptionHelp:
+      'Optional. A short line about the moment, shown with the photo on the website.',
+    gallerySiteSection: 'On the website',
+    gallerySiteHelp:
+      'A hidden photo stays here but leaves the website. Lower numbers show first; phones show the first 6, and with no school video the first one also fills the top of the page.',
   },
 
   ms: {
@@ -1760,8 +1782,8 @@ export const translations = {
 
     // Admin — Gallery management
     gallery: 'Galeri',
-    addPhoto: 'Tambah Foto',
-    editPhoto: 'Edit Foto',
+    addPhoto: 'Tambah foto',
+    editPhoto: 'Edit foto',
     caption: 'Kapsyen',
     displayOrder: 'Susunan Paparan',
     isVisible: 'Kelihatan',
@@ -3010,6 +3032,28 @@ export const translations = {
       'Petikan yang disembunyikan kekal di sini tetapi tidak dipaparkan di laman web. Nombor kecil dipaparkan dahulu; nombor sama dipaparkan yang terbaru dahulu.',
     testimonialPhotoHelp: 'Pilihan. Anda memangkasnya kepada bulatan sebelum dimuat naik.',
     displayOrderInvalid: 'Gunakan nombor bulat dari 0 hingga 9999',
+    // Gallery table and entry page
+    galleryTotal: '{n} foto',
+    newPhoto: 'Foto baharu',
+    searchGallery: 'Cari kapsyen...',
+    galleryNoCaption: 'Tiada kapsyen',
+    galleryCaption: 'Kapsyen',
+    galleryOrder: 'Susunan paparan',
+    galleryOrderShort: 'Susunan',
+    galleryVisible: 'Papar di laman web',
+    galleryAdded: 'Ditambah',
+    galleryPhotoLink: 'Pautan foto',
+    galleryDelete: 'Padam foto',
+    galleryNotFound: 'Foto tidak dijumpai',
+    backToGallery: 'Kembali ke galeri',
+    galleryPhotoHelp:
+      'Anda memangkasnya ke bingkai 4:3 sebelum muat naik, bingkai yang dipaparkan di laman web.',
+    galleryPhotoRequired: 'Muat naik foto',
+    galleryCaptionHelp:
+      'Pilihan. Satu baris ringkas tentang detik itu, dipaparkan bersama foto di laman web.',
+    gallerySiteSection: 'Di laman web',
+    gallerySiteHelp:
+      'Foto yang disembunyikan kekal di sini tetapi tidak dipaparkan di laman web. Nombor lebih kecil dipaparkan dahulu; telefon memaparkan 6 yang pertama, dan tanpa video sekolah foto pertama juga mengisi bahagian atas halaman.',
   },
 } as const
 

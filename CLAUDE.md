@@ -224,9 +224,9 @@ This project runs on the **free tier**. Key limits:
 - **When a task needs a new bucket, always give all four settings**: bucket name, public or private, file size limit (for example 2 MB for logos, 10 MB for photos), and allowed MIME types (for example `image/jpeg, image/png, image/webp`). Never leave the last two for the person creating it to guess.
 - Storage buckets (all **public** except `payment-proofs`; create them in the Supabase dashboard unless a migration says it creates them):
   - `student-photos` — student profile photo uploads (StudentModal)
-  - `gallery-photos` — landing page gallery photo uploads (GalleryModal)
-  - `announcement-banners` — announcement banner image uploads (AnnouncementModal)
-  - `testimonial-avatars` — optional parent avatar uploads (TestimonialModal); 2 MB limit
+  - `gallery-photos` — landing page gallery photo uploads (GalleryFormPage)
+  - `announcement-banners` — announcement banner image uploads (AnnouncementFormPage)
+  - `testimonial-avatars` — optional parent avatar uploads (TestimonialFormPage); 2 MB limit
   - `artwork-photos` — art wall artwork uploads (ArtWallModal); compressed before upload
   - `portfolio-photos` — portfolio entry photo uploads (PortfolioEntryModal)
   - `resumes` — job application resume uploads (ApplicationFormModal); PDF/DOC/DOCX, 5 MB limit; anon upload + authenticated read/delete
