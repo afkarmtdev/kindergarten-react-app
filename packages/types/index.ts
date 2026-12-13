@@ -683,7 +683,40 @@ export interface Inquiry extends AuditFields {
   phone: string
   message?: string
   status: InquiryStatus
+  /** The student the enquiry became through Enrol a child; null until then */
+  student_id?: string | null
   created_at: string
+}
+
+// ─── Enrol a child ────────────────────────────────────────────────────────────
+/** POST /api/students/enrol */
+export interface EnrolRequest {
+  child: {
+    full_name: string
+    date_of_birth: string
+    gender: 'male' | 'female'
+    photo_url?: string | null
+  }
+  parent: { full_name: string; email: string; phone: string; relationship: ParentRelationship }
+  class_id: string
+  fees: { fee_plan_id: string; due_date: string }[]
+  inquiry_id?: string
+}
+
+/** What the enrolment saved. problems lists steps that failed after the student was saved */
+export interface EnrolResult {
+  student: { id: string; full_name: string }
+  parent_id: string | null
+  fees: { id: string; description: string; type: FeeType; amount_owed: number; due_date: string }[]
+  problems: ('parent' | 'fees' | 'inquiry')[]
+}
+
+/** GET /api/students/enrol/parent: a live parent with this email, and their children */
+export interface EnrolParentMatch {
+  id: string
+  full_name: string
+  phone: string
+  children: string[]
 }
 
 // ─── Timeline ─────────────────────────────────────────────────────────────────

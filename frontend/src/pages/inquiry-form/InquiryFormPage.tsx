@@ -2,8 +2,8 @@ import { useEffect, useRef, useState, type FormEvent } from 'react'
 import { Link, useLocation, useNavigate, useParams } from 'react-router-dom'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { toast } from 'sonner'
-import { ChevronDown, Inbox, MessageCircle, Phone, Trash2 } from 'lucide-react'
-import { inquiriesApi } from '@/lib/api'
+import { ChevronDown, Inbox, MessageCircle, Phone, Trash2, UserPlus, UserRound } from 'lucide-react'
+import { inquiriesApi, studentsApi } from '@/lib/api'
 import { parseFieldErrors } from '@/lib/parseFieldErrors'
 import { useT } from '@/hooks/useT'
 import { usePageTitle } from '@/hooks/usePageTitle'
@@ -12,7 +12,7 @@ import { useCan } from '@/hooks/useAccess'
 import { DiscardDialog } from '@/components/ui/DiscardDialog'
 import { DeleteDialog } from '@/components/ui/DeleteDialog'
 import { EmptyState } from '@/components/ui/Skeletons'
-import { inputClass, secondaryButton } from '@/components/ui/styles'
+import { inputClass, primaryButton, secondaryButton } from '@/components/ui/styles'
 import { StatusChip } from '@/components/ui/data-table/StatusChip'
 import { EntryPage } from '@/components/ui/entry/EntryPage'
 import { FormSection } from '@/components/ui/entry/FormSection'
@@ -50,6 +50,7 @@ export function InquiryFormPage() {
   usePageTitle(isEdit ? 'Edit Enquiry' : 'New Enquiry')
   const t = useT()
   const can = useCan('inquiries')
+  const canStudents = useCan('students')
   const navigate = useNavigate()
   const location = useLocation()
   const queryClient = useQueryClient()
@@ -81,6 +82,22 @@ export function InquiryFormPage() {
     queryFn: () => inquiriesApi.getById(id ?? ''),
     enabled: isEdit,
   })
+
+  // The student this enquiry became through Enrol a child
+  const studentId = inquiry?.student_id ?? null
+  const { data: enrolledStudent } = useQuery({
+    queryKey: ['student', studentId],
+    queryFn: () => studentsApi.getById(studentId ?? ''),
+    enabled: Boolean(studentId) && canStudents.view,
+  })
+  const canEnrol = Boolean(inquiry && !studentId) && canStudents.create && can.edit
+  const startEnrol = () => {
+    if (isDirty) {
+      toast.error('Save the enquiry first.')
+      return
+    }
+    if (id) navigate(`/admin/students/enrol?inquiry=${id}`)
+  }
 
   // Fill the form once per record, so a background refetch never wipes typing
   useEffect(() => {
@@ -267,6 +284,23 @@ export function InquiryFormPage() {
                   WhatsApp
                 </a>
               </div>
+            )}
+            {studentId && canStudents.view ? (
+              <Link to={`/admin/students/${studentId}`} className={`${secondaryButton} w-full`}>
+                <UserRound size={16} className="shrink-0" />
+                <span className="truncate">
+                  {enrolledStudent
+                    ? t('enrolEnrolledAs', { name: enrolledStudent.full_name })
+                    : t('enrolOpenProfile')}
+                </span>
+              </Link>
+            ) : (
+              canEnrol && (
+                <button type="button" onClick={startEnrol} className={`${primaryButton} w-full`}>
+                  <UserPlus size={16} />
+                  {t('enrolThisChild')}
+                </button>
+              )
             )}
             {isEdit && can.delete && (
               <button

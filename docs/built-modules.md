@@ -68,7 +68,12 @@ Public enrollment enquiry form on the landing page + admin ticket system.
 - Frontend: `InquiryForm.tsx` (landing page) + `pages/inquiries/InquiriesPage.tsx` (shared DataTable, status tabs, date range, inline and bulk status, export, bulk delete) + `pages/inquiry-form/InquiryFormPage.tsx` (add/edit)
 - Status flow: `new` → `contacted` → `enrolled` / `closed`
 - WhatsApp deep link on each row for quick parent follow-up
-- DB: `inquiries` table has `status TEXT DEFAULT 'new'` with CHECK constraint
+- DB: `inquiries` table has `status TEXT DEFAULT 'new'` with CHECK constraint; `student_id` links the student it became
+- Enrol this child (row action and entry page) opens Enrol a child prefilled; once enrolled the row links to the student
+
+## Enrol a child
+
+Step-by-step intake at `/admin/students/enrol`: child, parent (found by email and reused), class (open batches this year and next, seats, age fit), first fees (from fee plans), review. One `POST /api/students/enrol` saves the student, links the parent, raises the fees and marks the enquiry enrolled; fees need fees create and the enquiry needs enquiries edit. A step that fails after the student is saved is reported on the done screen. Detail: `/students`.
 
 ## Careers
 

@@ -40,6 +40,7 @@ kindergarten-app/
 │       │   ├── fees.ts        # Pure functions: deriveStatus(), monthRange() — tested independently
 │       │   ├── parentLinks.ts # activeParent() (earliest live link, skips unlinked/deleted parents) + hasLiveStudent() for nested parent_students selects — tested
 │       │   ├── timeline.ts    # Student timeline cursor ("date|n") parse + merge-and-page — tested
+│       │   ├── enrol.ts       # Enrol a child: enrolDenied() grant check, feeRowsFromPlans(), tested
 │       │   └── search.ts      # orIlike(columns, search): quoted PostgREST `or` filter for list search — tested
 │       ├── db/
 │       │   └── supabase.ts    # Supabase service-role client
@@ -93,6 +94,10 @@ kindergarten-app/
 │       │   │   ├── StudentsPage.tsx     # Grid, 12/page, search+filter, add/edit modal wired
 │       │   │   └── components/
 │       │   │       └── StudentCard.tsx  # Student photo, name, class, birthday badge, edit/delete actions
+│       │   ├── enrol/
+│       │   │   ├── EnrolPage.tsx        # /admin/students/enrol (?inquiry=<id>): Enrol a child, step by step on EntryPage; done and already-enrolled screens
+│       │   │   ├── enrolForm.ts         # Steps, stepErrors(), firstIncomplete(), fromInquiry(), defaultFeePicks(), toEnrolRequest(), tested
+│       │   │   └── components/          # EnrolStepRail, ChildStep, ParentStep, ClassStep, FeesStep, ReviewStep, EnrolDone, EnrolAlready
 │       │   ├── attendance/
 │       │   │   ├── AttendancePage.tsx   # DataTable register: day stepper, class filter, status tabs, Mark the rest present, one bulk save, bulk Mark as, Print
 │       │   │   ├── attendanceMeta.ts    # SheetRow, STATUSES, shownStatus(), shownNote(), sheetState(), toMarks()

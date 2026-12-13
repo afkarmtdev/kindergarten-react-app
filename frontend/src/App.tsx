@@ -41,6 +41,9 @@ const StudentProfilePage = lazy(() =>
     default: m.StudentProfilePage,
   }))
 )
+const EnrolPage = lazy(() =>
+  import('@/pages/enrol/EnrolPage').then((m) => ({ default: m.EnrolPage }))
+)
 const StudentFormPage = lazy(() =>
   import('@/pages/student-form/StudentFormPage').then((m) => ({ default: m.StudentFormPage }))
 )
@@ -322,6 +325,10 @@ export default function App() {
                 <Route
                   path="students/new"
                   element={adminPage(<StudentFormPage />, { module: 'students', action: 'create' })}
+                />
+                <Route
+                  path="students/enrol"
+                  element={adminPage(<EnrolPage />, { module: 'students', action: 'create' })}
                 />
                 <Route
                   path="students/:id/edit"

@@ -99,8 +99,8 @@ parent_students    (id, parent_id→parents, student_id→students, relationship
                    Junction table; soft-delete for unlinking audit
 parent_sessions    (id, parent_id→parents, token_hash UNIQUE, device_id, device_label, expires_at, created_at)
                    RLS: authenticated only; NO soft-delete (sessions are ephemeral, hard delete on logout/revoke)
-inquiries          (id, parent_name, child_name, child_age, phone, message, status[new|contacted|enrolled|closed], created_at, modified_at, modified_by, deleted_at, deleted_by)
-                   Public INSERT (rate-limited); authenticated SELECT + PUT status
+inquiries          (id, parent_name, child_name, child_age, phone, message, status[new|contacted|enrolled|closed], student_id→students nullable, created_at, modified_at, modified_by, deleted_at, deleted_by)
+                   Public INSERT (rate-limited); authenticated SELECT + PUT status; student_id is set only by Enrol a child (POST /students/enrol, see /students)
 school_info        (id, school_name, address, phone, email, logo_url, principal_name, registration_number, whatsapp_number, operating_hours jsonb, google_maps_embed_url, facebook_url, instagram_url, landing_content jsonb, current_academic_year, updated_at, created_by, modified_by)
                    Single-row config; no soft-delete
                    landing_content = { hero (incl. video_url), about, stats, features, team, registration (enabled + qr_url) } — see LandingContent in packages/types; validated by backend/src/lib/landingContent.ts

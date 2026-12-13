@@ -58,6 +58,9 @@ const SPECIAL_RULES: Rule[] = [
   rule('GET', '/students/count', staff),
   rule('GET', `/students/${ID}`, canAny(['students', 'view'], ['portfolio', 'view'])),
   rule('POST', '/students/bulk', can('students', 'create')),
+  // Enrol a child: fees and the enquiry are checked again inside the route (lib/enrol.ts)
+  rule('GET', '/students/enrol/parent', can('students', 'create')),
+  rule('POST', '/students/enrol', can('students', 'create')),
   rule('POST', '/students/bulk-delete', can('students', 'delete')),
   rule('POST', '/students/bulk-status', can('students', 'edit')),
 

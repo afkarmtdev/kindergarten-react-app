@@ -36,6 +36,7 @@ export function InquiriesPage() {
   usePageTitle('Enquiries')
   const t = useT()
   const can = useCan('inquiries')
+  const canStudents = useCan('students')
   const queryClient = useQueryClient()
   const {
     page,
@@ -144,7 +145,8 @@ export function InquiriesPage() {
     [t]
   )
   const hasFilters = Boolean(search || dateFrom || dateTo)
-  const hasActions = can.edit || can.delete
+  const canEnrol = canStudents.create && can.edit
+  const hasActions = can.edit || can.delete || canEnrol || canStudents.view
   const dateInput =
     'min-w-0 flex-1 bg-transparent font-bold text-gray-800 dark:text-gray-100 focus:outline-none dark:[color-scheme:dark]'
 
@@ -153,6 +155,8 @@ export function InquiriesPage() {
       inquiry={inquiry}
       variant={variant}
       canEdit={can.edit}
+      canEnrol={canEnrol}
+      canViewStudent={canStudents.view}
       onDelete={can.delete ? setDeleting : undefined}
     />
   )

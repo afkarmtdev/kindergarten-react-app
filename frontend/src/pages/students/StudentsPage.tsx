@@ -2,7 +2,7 @@ import { useEffect, useState } from 'react'
 import { Link } from 'react-router-dom'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { toast } from 'sonner'
-import { Plus, RefreshCw, Upload, User } from 'lucide-react'
+import { Plus, RefreshCw, Upload, User, UserPlus } from 'lucide-react'
 import { classesApi, studentsApi } from '@/lib/api'
 import { chunk } from '@/lib/chunk'
 import { fetchAllPages } from '@/lib/fetchAllPages'
@@ -148,9 +148,16 @@ export function StudentsPage() {
                 <Upload size={16} />
                 {t('importCsv')}
               </button>
-              <Link to="/admin/students/new" className={`${primaryButton} flex-1 md:flex-none`}>
+              <Link to="/admin/students/new" className={`${secondaryButton} flex-1 md:flex-none`}>
                 <Plus size={16} />
                 {t('newStudent')}
+              </Link>
+              <Link
+                to="/admin/students/enrol"
+                className={`${primaryButton} w-full md:w-auto order-first md:order-none`}
+              >
+                <UserPlus size={16} />
+                {t('enrolChild')}
               </Link>
             </>
           ) : undefined

@@ -1,4 +1,4 @@
-TRIGGER when: user mentions enquiries, inquiries, InquiriesPage, InquiryFormPage, the landing enquiry form's admin side, inquiry status, routes/inquiriesAdmin.ts, inquiriesApi, inquiriesStore, the inquiries table, or `/admin/inquiries`.
+TRIGGER when: user mentions enquiries, inquiries, enrolling from an enquiry, inquiries.student_id, InquiriesPage, InquiryFormPage, the landing enquiry form's admin side, inquiry status, routes/inquiriesAdmin.ts, inquiriesApi, inquiriesStore, the inquiries table, or `/admin/inquiries`.
 
 # inquiries — Enquiries list and entry page
 
@@ -29,6 +29,8 @@ An `inquiries` row is one family asking about a place. Most arrive through the p
 
 **Delete** is a soft delete, alone or in bulk. There was no delete before the conversion.
 
+**Enrol from an enquiry.** `inquiries.student_id` (migration `20261213150000`, nullable, `ON DELETE SET NULL`) is the student the enquiry became. It is set only by `POST /api/students/enrol` (see `/students`), together with status `enrolled`. Entry points: the row action Enrol this child (table and phone menu; needs students create and enquiries edit) and the same button in the entry page side panel (blocked with a toast while the form has unsaved changes). Once linked, both show Open profile / Enrolled as <name> instead.
+
 ---
 
 ## Gotchas
@@ -36,16 +38,17 @@ An `inquiries` row is one family asking about a place. Most arrive through the p
 - `inquiries` has **no `created_by` column** (it was built for the public form). A record typed in by staff stores them in `modified_by`.
 - The phone row is **not a link**: the status select sits inside it. Edit, Call and WhatsApp are in its row menu.
 - The page size cap is 100 (it was 50), because export and "Select all N" fetch 100 rows a page.
-- A status of `enrolled` is only a label. Nothing creates a student from an enquiry yet.
+- A status of `enrolled` set by hand is only a label; `student_id` is what says a student exists. Enrol a child refuses an enquiry that already has one (409).
 
 ---
 
 ## Open issues
 
-- "Convert to student" (the Enrol a child flow) is not built; it is waiting on a design decision from the user.
+- None.
 
 ---
 
 ## Change log
 
+- 2026-12-13: Enrol a child built: `student_id` column, Enrol row action and entry page button, Open profile once enrolled.
 - 2026-12-13: Converted to the data table: sort, CSV export, inline and bulk status, bulk delete. New entry page to add an enquiry taken by phone and to correct one; new single delete. Search now goes through `orIlike` (a comma in the search text broke the request before). Path ids validated.

@@ -87,6 +87,14 @@ api.interceptors.response.use(
 )
 
 export const studentsApi = {
+  /** Enrol a child: student in a class, parent link, first fees, enquiry marked enrolled */
+  enrol: (data: import('@/types').EnrolRequest) =>
+    api.post('/students/enrol', data).then((r) => r.data as import('@/types').EnrolResult),
+  /** The live parent with this email, if any, for the parent step of Enrol a child */
+  findParent: (email: string) =>
+    api
+      .get('/students/enrol/parent', { params: { email } })
+      .then((r) => r.data as { parent: import('@/types').EnrolParentMatch | null }),
   getAll: (filters: StudentFilters = {}) =>
     api
       .get('/students', { params: filters })

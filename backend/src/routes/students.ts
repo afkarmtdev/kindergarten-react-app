@@ -9,6 +9,7 @@ import { logger } from '../lib/logger'
 import { activeParent, type ParentLink } from '../lib/parentLinks'
 import { isValidUUID } from '../lib/validation'
 import { sortFields, listOrderings, bulkIdsSchema } from '../lib/listQuery'
+import { enrolDenied, feeRowsFromPlans, type PlanForFee } from '../lib/enrol'
 import {
   pageTimeline,
   parseTimelineCursor,
@@ -42,6 +43,7 @@ const studentSchema = z.object({
  * then link it to the given student via parent_students.
  * - `linkCreatedAt` lets a replacement parent take over the replaced link's place in the
  *   earliest-link order (see activeParent), so the student form keeps showing it.
+ * - `relationship` sets how the adult is related to the child on the link (Enrol a child).
  * - `emaillessParentId` is the parent the form showed when that parent has no email (allowed
  *   on the Parents page). If no parent has the entered email, it is that parent's email being
  *   filled in, so it is saved on their record instead of creating a new parent.
@@ -51,9 +53,13 @@ async function upsertParentLink(
   parentName: string,
   parentEmail: string,
   parentPhone: string,
-  options: { linkCreatedAt?: string | null; emaillessParentId?: string } = {}
+  options: {
+    linkCreatedAt?: string | null
+    emaillessParentId?: string
+    relationship?: 'parent' | 'guardian' | 'step_parent' | 'other'
+  } = {}
 ): Promise<{ parentId?: string; error?: string }> {
-  const { linkCreatedAt, emaillessParentId } = options
+  const { linkCreatedAt, emaillessParentId, relationship } = options
   // 1. Try to find existing parent by email (canonical dedup key)
   const normEmail = parentEmail.trim().toLowerCase()
   const { data: existing } = await supabase
@@ -114,6 +120,7 @@ async function upsertParentLink(
       deleted_at: null,
       deleted_by: null,
       ...(linkCreatedAt ? { created_at: linkCreatedAt } : {}),
+      ...(relationship ? { relationship } : {}),
     },
     { onConflict: 'parent_id,student_id' }
   )
@@ -473,6 +480,193 @@ students.get('/:id', async (c) => {
 
   if (error || !data) return c.json({ error: 'Student not found' }, 404)
   return c.json(flattenStudent(data as Record<string, unknown>))
+})
+
+// ── Enrol a child ─────────────────────────────────────────────────────────────
+// The guided flow on /admin/students/enrol: one request saves the child in a class, finds or
+// creates the parent and links them, raises the first fees and marks the enquiry it came from.
+
+const DAY = /^\d{4}-\d{2}-\d{2}$/
+
+// GET /api/students/enrol/parent?email=: is this email already a parent? Shown on the parent step
+students.get(
+  '/enrol/parent',
+  zValidator('query', z.object({ email: z.string().trim().email().max(200) })),
+  async (c) => {
+    const email = c.req.valid('query').email.toLowerCase()
+    const { data, error } = await supabase
+      .from('parents')
+      .select('id, full_name, phone, parent_students(deleted_at, students(full_name, deleted_at))')
+      .eq('email', email)
+      .is('deleted_at', null)
+      .maybeSingle()
+    if (error) {
+      logger.error({ error: error.message }, 'Failed to look up parent for enrolment')
+      return c.json({ error: 'Failed to look up parent' }, 500)
+    }
+    if (!data) return c.json({ parent: null })
+
+    type Link = {
+      deleted_at: string | null
+      students: { full_name: string; deleted_at: string | null } | null
+    }
+    const links = ((data as { parent_students?: unknown }).parent_students ?? []) as Link[]
+    const children = links
+      .filter((l) => !l.deleted_at && l.students && !l.students.deleted_at)
+      .map((l) => l.students?.full_name ?? '')
+    return c.json({
+      parent: { id: data.id, full_name: data.full_name, phone: data.phone ?? '', children },
+    })
+  }
+)
+
+const enrolSchema = z.object({
+  child: z.object({
+    full_name: z.string().trim().min(1).max(200),
+    date_of_birth: z.string().regex(DAY),
+    gender: z.enum(['male', 'female']),
+    photo_url: z.string().max(1000).nullable().optional(),
+  }),
+  parent: z.object({
+    full_name: z.string().trim().min(1).max(200),
+    email: z.string().trim().email().max(200),
+    phone: z.string().trim().min(1).max(50),
+    relationship: z.enum(['parent', 'guardian', 'step_parent', 'other']).default('parent'),
+  }),
+  class_id: z.string().uuid(),
+  fees: z
+    .array(z.object({ fee_plan_id: z.string().uuid(), due_date: z.string().regex(DAY) }))
+    .max(10)
+    .default([])
+    .refine((rows) => new Set(rows.map((r) => r.fee_plan_id)).size === rows.length, {
+      message: 'Each fee plan once',
+    }),
+  inquiry_id: z.string().uuid().optional(),
+})
+
+type EnrolProblem = 'parent' | 'fees' | 'inquiry'
+
+// POST /api/students/enrol
+// Checks come first (grants, class open, enquiry not enrolled yet, fee plans exist), so a
+// refused request writes nothing. Once the student is saved it is kept: a later step that
+// fails is listed in `problems` for the done screen, to be finished by hand.
+students.post('/enrol', zValidator('json', enrolSchema), async (c) => {
+  const body = sanitiseStrings(c.req.valid('json'))
+  const { child, parent, class_id, fees, inquiry_id } = body
+
+  const denied = enrolDenied(c.get('staffAccess'), {
+    fees: fees.length,
+    inquiry: Boolean(inquiry_id),
+  })
+  if (denied === 'fees') return c.json({ error: 'You do not have permission to raise fees' }, 403)
+  if (denied === 'inquiries') {
+    return c.json({ error: 'You do not have permission to update enquiries' }, 403)
+  }
+
+  const { data: classroom, error: classError } = await supabase
+    .from('classrooms')
+    .select('id, status')
+    .eq('id', class_id)
+    .is('deleted_at', null)
+    .maybeSingle()
+  if (classError) {
+    logger.error({ error: classError.message }, 'Failed to check class for enrolment')
+    return c.json({ error: 'Failed to enrol child' }, 500)
+  }
+  if (!classroom) return c.json({ error: 'Class not found' }, 400)
+  if (classroom.status !== 'active') return c.json({ error: 'That class is closed' }, 400)
+
+  if (inquiry_id) {
+    // select('*'): works before and after the migration that adds student_id
+    const { data: inquiry } = await supabase
+      .from('inquiries')
+      .select('*')
+      .eq('id', inquiry_id)
+      .is('deleted_at', null)
+      .maybeSingle()
+    if (!inquiry) return c.json({ error: 'Enquiry not found' }, 404)
+    if (inquiry.student_id) {
+      return c.json(
+        { error: 'This enquiry is already enrolled', student_id: inquiry.student_id },
+        409
+      )
+    }
+  }
+
+  let plans: PlanForFee[] = []
+  if (fees.length > 0) {
+    const { data, error } = await supabase
+      .from('fee_plans')
+      .select('id, name, type, amount')
+      .in(
+        'id',
+        fees.map((f) => f.fee_plan_id)
+      )
+      .is('deleted_at', null)
+    if (error) {
+      logger.error({ error: error.message }, 'Failed to read fee plans for enrolment')
+      return c.json({ error: 'Failed to enrol child' }, 500)
+    }
+    plans = (data ?? []) as PlanForFee[]
+    if (plans.length !== fees.length) return c.json({ error: 'Fee plan not found' }, 400)
+  }
+
+  const { data: student, error: studentError } = await supabase
+    .from('students')
+    .insert({
+      full_name: child.full_name,
+      date_of_birth: child.date_of_birth,
+      gender: child.gender,
+      photo_url: child.photo_url || null,
+      class_id,
+      status: 'active',
+      ...auditCreate(c),
+    })
+    .select('id, full_name')
+    .single()
+  if (studentError || !student) {
+    logger.error({ error: studentError?.message }, 'Failed to create student for enrolment')
+    return c.json({ error: 'Failed to enrol child' }, 500)
+  }
+
+  const problems: EnrolProblem[] = []
+
+  const link = await upsertParentLink(student.id, parent.full_name, parent.email, parent.phone, {
+    relationship: parent.relationship,
+  })
+  if (link.error || !link.parentId) {
+    logger.error({ error: link.error }, 'Failed to link parent during enrolment')
+    problems.push('parent')
+  }
+
+  let createdFees: unknown[] = []
+  if (fees.length > 0) {
+    const rows = feeRowsFromPlans(plans, fees, student.id).map((r) => ({ ...r, ...auditCreate(c) }))
+    const { data, error } = await supabase
+      .from('fee_records')
+      .insert(rows)
+      .select('id, description, type, amount_owed, due_date')
+    if (error) {
+      logger.error({ error: error.message }, 'Failed to raise fees during enrolment')
+      problems.push('fees')
+    } else {
+      createdFees = data ?? []
+    }
+  }
+
+  if (inquiry_id) {
+    const { error } = await supabase
+      .from('inquiries')
+      .update({ status: 'enrolled', student_id: student.id, ...auditUpdate(c) })
+      .eq('id', inquiry_id)
+      .is('deleted_at', null)
+    if (error) {
+      logger.error({ error: error.message }, 'Failed to mark enquiry enrolled')
+      problems.push('inquiry')
+    }
+  }
+
+  return c.json({ student, parent_id: link.parentId ?? null, fees: createdFees, problems }, 201)
 })
 
 // POST bulk import students

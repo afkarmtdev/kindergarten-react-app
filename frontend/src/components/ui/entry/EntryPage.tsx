@@ -22,6 +22,11 @@ interface EntryPageProps {
   onSubmit: (e: FormEvent<HTMLFormElement>) => void
   /** Optional middle button, e.g. Save and add another */
   secondaryAction?: { label: string; onClick: () => void }
+  /** Phones show secondaryAction in place of Cancel, e.g. Back on a step-by-step form */
+  phoneSecondary?: boolean
+  /** Trailing icon in place of the leading check, e.g. an arrow for Next */
+  submitIcon?: ReactNode
+  /** The "On this page" list; empty hides it */
   sections: NavSection[]
   /** Side panel content under the section list: record card, delete button */
   aside?: ReactNode
@@ -40,6 +45,8 @@ export function EntryPage({
   submitLabel,
   onSubmit,
   secondaryAction,
+  phoneSecondary = false,
+  submitIcon,
   sections,
   aside,
   loading = false,
@@ -58,12 +65,23 @@ export function EntryPage({
     return () => window.removeEventListener('beforeunload', warn)
   }, [dirty])
 
-  const submitContent = (
+  const submitContent = saving ? (
     <>
-      {saving ? <Loader size={16} className="animate-spin" /> : <Check size={16} />}
-      {saving ? t('saving2') : submitLabel}
+      <Loader size={16} className="animate-spin" />
+      {t('saving2')}
+    </>
+  ) : submitIcon ? (
+    <>
+      {submitLabel}
+      {submitIcon}
+    </>
+  ) : (
+    <>
+      <Check size={16} />
+      {submitLabel}
     </>
   )
+  const phoneBack = phoneSecondary ? secondaryAction : undefined
 
   return (
     <form onSubmit={onSubmit} noValidate className="min-h-full flex flex-col">
@@ -156,14 +174,19 @@ export function EntryPage({
           {aside && <div className="xl:hidden space-y-4">{aside}</div>}
         </div>
         <aside className="hidden xl:block space-y-4 sticky top-28">
-          {!loading && <SectionNav sections={sections} />}
+          {!loading && sections.length > 0 && <SectionNav sections={sections} />}
           {aside}
         </aside>
       </div>
 
       <div className="md:hidden sticky bottom-0 z-20 bg-white dark:bg-gray-900 border-t-2 border-gray-200 dark:border-gray-800 p-3 flex gap-2">
-        <button type="button" onClick={onBack} className={`${secondaryButton} flex-1`}>
-          {t('cancel')}
+        <button
+          type="button"
+          onClick={phoneBack ? phoneBack.onClick : onBack}
+          disabled={phoneBack ? saving : false}
+          className={`${secondaryButton} flex-1`}
+        >
+          {phoneBack ? phoneBack.label : t('cancel')}
         </button>
         <button type="submit" disabled={saving || loading} className={`${primaryButton} flex-1`}>
           {submitContent}

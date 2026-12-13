@@ -72,6 +72,8 @@ describe('resolveRequirement: method picks the action', () => {
 describe('resolveRequirement: actions that do not follow the method', () => {
   test.each<Case>([
     ['POST', '/students/bulk', 'students', 'create'],
+    ['POST', '/students/enrol', 'students', 'create'],
+    ['GET', '/students/enrol/parent', 'students', 'create'],
     ['POST', '/students/bulk-delete', 'students', 'delete'],
     ['POST', '/students/bulk-status', 'students', 'edit'],
     ['POST', '/attendance', 'attendance', 'edit'],
