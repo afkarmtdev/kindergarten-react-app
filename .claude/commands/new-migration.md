@@ -52,7 +52,7 @@ Sample/test data goes in `supabase/seeds/` (never in `migrations/`), named descr
 
 ## Step 4 — Storage Buckets
 
-If the migration creates a bucket, tell the user its name, public or private, file size limit and allowed MIME types, and list it under **Supabase Plan** in `CLAUDE.md`.
+If the migration creates a bucket, tell the user its name, public or private, file size limit and allowed MIME types, and list it under **Supabase Plan** in `CLAUDE.md`. Its `authenticated` policies go through `public.staff_can(module, action)` like the other buckets (the mapping in `20261213130000_storage_policies_by_role.sql`), never plain bucket-wide `TO authenticated`.
 
 ## Step 5 — Update References
 

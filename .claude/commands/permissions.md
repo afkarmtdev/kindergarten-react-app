@@ -11,6 +11,7 @@ Who can see and change what in the admin. Three system roles (Superadmin, Teache
 | Layer    | File                                                                             | Role                                                                                                  |
 | -------- | -------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------- |
 | DB       | `supabase/migrations/20261213120000_staff_roles_permissions.sql`                 | Tables, seeds, superadmin backfill, `staff_can()`, RLS hardening                                      |
+| DB       | `supabase/migrations/20261213130000_storage_policies_by_role.sql`                | Storage writes and private reads gated per bucket by `staff_can()`                                    |
 | Types    | `packages/types/index.ts`                                                        | `PERMISSION_MODULES`, `MODULE_ACTIONS` (runtime constants), `Role`, `StaffAccount`, `StaffAccess`     |
 | Backend  | `backend/src/lib/accessRules.ts`                                                 | Method + path to requirement; `resolveRequirement`, `isAllowed`, `MOUNTED_PREFIXES`                   |
 | Backend  | `backend/src/lib/permissions.ts`                                                 | Grant maps: empty, full, `normalisePermissionMap`, rows to map and back                               |
@@ -48,13 +49,13 @@ Who can see and change what in the admin. Three system roles (Superadmin, Teache
 - **Supabase join shape**: `staff_accounts -> roles` is typed as an array by supabase-js. Use `joinedOne()`; do not cast.
 - **Set-password race**: supabase-js consumes the URL hash on load and may sign in with it, or keep the admin who is already signed in. `AUTH_LINK_HASH` is read at module load in `supabaseClient.ts`, and the page calls `setSession` with the link's own tokens before `updateUser`, so it never changes the wrong account's password.
 - **RLS**: the migration dropped every `authenticated`-only table policy, so the browser cannot read tables with the publishable key. Attendance Realtime uses `staff_can('attendance', 'view')`. A new table that the frontend must read directly needs its own policy through `staff_can`.
+- **Storage** (the browser uploads with the user's JWT): each bucket maps to a module in `20261213130000`. Upload and overwrite need create or edit, remove needs edit or delete (replacing a photo removes the old file), and the private buckets (`payment-proofs`: fees, `resumes`: careers) need view to read or sign a URL. Settings buckets (`school-media`, `school-logo`) need settings edit. The public form's resume upload under `applications/` stays open to anyone. A new bucket needs a row in that mapping, in a new migration that repeats it.
 - **Student timeline** filters each source by the viewer's view grant (`routes/students.ts`), so a teacher without fees view does not see fee events.
 
 ---
 
 ## Open issues
 
-- Storage buckets are still open to any signed-in login (upload buckets, `payment-proofs`, `resumes`). Tighten with `staff_can` in the storage policies.
 - Incidents table keeps its Actions column header when the viewer has no edit or delete.
 - Classes empty-state text still invites "add a class" for view-only roles.
 - Link expiry follows the Supabase OTP expiry setting (Auth > Providers > Email).
@@ -64,3 +65,4 @@ Who can see and change what in the admin. Three system roles (Superadmin, Teache
 ## Change log
 
 - 2026-12-13: Module built: roles with View/Create/Edit/Delete per module, staff invite by link, full server check, RLS hardening. Existing logins backfilled as superadmin.
+- 2026-12-13: Storage locked down by role: each bucket gated on its module (`20261213130000`); was open to any signed-in login.

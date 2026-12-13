@@ -268,4 +268,4 @@ The mascot is **Little seed**, the sticker parrot (`components/ui/StickerParrot.
 - **New admin pages** follow the `/new-page` skill, are registered in `App.tsx` and added to the sidebar nav in `AdminLayout.tsx`, with an `adminPage(page, guard)` permission guard in `App.tsx` and buttons hidden per action via `useCan(module)`. Mobile layout: `p-4 md:p-8` container, header row `flex flex-col gap-4 md:flex-row md:items-center md:justify-between`, action buttons `w-full md:w-auto`, SearchBars `w-full md:w-72`.
 - **AdminLayout**: desktop sidebar is `hidden lg:flex`; below `lg` a top bar plus slide-in drawer.
 - **SQL migrations** are wrapped in `BEGIN;` ... `COMMIT;` and follow the `/new-migration` skill.
-- **Storage policies**: anon upload RLS is always scoped to a folder prefix, never bucket-wide.
+- **Storage policies**: anon upload RLS is always scoped to a folder prefix, never bucket-wide. Authenticated policies are gated by `staff_can(module, action)` on the bucket's module, never plain `TO authenticated` (see `/permissions`).
