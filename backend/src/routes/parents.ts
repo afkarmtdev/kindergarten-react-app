@@ -8,6 +8,7 @@ import { logger } from '../lib/logger'
 import { activeParent, hasLiveStudent, type ParentLink } from '../lib/parentLinks'
 import { orIlike } from '../lib/search'
 import { isValidUUID } from '../lib/validation'
+import { sortFields, listOrderings, bulkIdsSchema } from '../lib/listQuery'
 
 const parents = new Hono()
 
@@ -22,23 +23,37 @@ const paginationSchema = z.object({
   page: z.coerce.number().int().min(1).default(1),
   limit: z.coerce.number().int().min(1).max(100).default(12),
   search: z.string().optional(),
+  // Portal access issued (an access code exists) or not
+  portal: z.enum(['yes', 'no', '']).optional(),
+  ...sortFields(['full_name', 'email', 'phone', 'created_at']),
 })
+
+const PARENT_COLUMNS = 'id, full_name, email, phone, access_code, created_at, modified_at'
+// Postgres unique violation: parents.email is unique, deleted parents included
+const UNIQUE_VIOLATION = '23505'
+const EMAIL_TAKEN = { error: 'A parent with this email already exists', field: 'email' }
 
 // GET all parents (paginated + filtered)
 parents.get('/', zValidator('query', paginationSchema), async (c) => {
-  const { page, limit, search } = c.req.valid('query')
+  const { page, limit, search, portal, sort, order } = c.req.valid('query')
   const from = (page - 1) * limit
   const to = from + limit - 1
 
   let query = supabase
     .from('parents')
-    .select(
-      'id, full_name, email, phone, access_code, created_at, parent_students(id, deleted_at, students(deleted_at))',
-      { count: 'exact' }
-    )
+    .select(`${PARENT_COLUMNS}, parent_students(id, deleted_at, students(full_name, deleted_at))`, {
+      count: 'exact',
+    })
     .is('deleted_at', null)
-    .order('full_name')
     .range(from, to)
+
+  for (const [column, options] of listOrderings(sort, order, [
+    ['full_name', { ascending: true }],
+  ])) {
+    query = query.order(column, options)
+  }
+  if (portal === 'yes') query = query.not('access_code', 'is', null)
+  if (portal === 'no') query = query.is('access_code', null)
 
   if (search) {
     query = query.or(orIlike(['full_name', 'email', 'phone'], search))
@@ -56,12 +71,17 @@ parents.get('/', zValidator('query', paginationSchema), async (c) => {
       parent_students?: {
         id: string
         deleted_at: string | null
-        students: { deleted_at: string | null } | null
+        students: { full_name?: string; deleted_at: string | null } | null
       }[]
     } & Record<string, unknown>
-    // Unlinked links and deleted students both keep their rows; count neither
+    // Unlinked links and deleted students both keep their rows; list neither
+    const children_names = (parent_students ?? [])
+      .filter(hasLiveStudent)
+      .map((link) => link.students?.full_name ?? '')
+      .filter(Boolean)
+      .sort((a, b) => a.localeCompare(b))
     const children_count = (parent_students ?? []).filter(hasLiveStudent).length
-    return { ...rest, children_count }
+    return { ...rest, children_count, children_names }
   })
 
   return c.json({
@@ -113,7 +133,7 @@ parents.get('/:id', async (c) => {
 
   const { data: parent, error } = await supabase
     .from('parents')
-    .select('id, full_name, email, phone, access_code, created_at')
+    .select(PARENT_COLUMNS)
     .is('deleted_at', null)
     .eq('id', id)
     .single()
@@ -123,7 +143,9 @@ parents.get('/:id', async (c) => {
   // Fetch linked children via parent_students join
   const { data: links } = await supabase
     .from('parent_students')
-    .select('relationship, students(id, full_name, photo_url, deleted_at, classrooms(name))')
+    .select(
+      'relationship, students(id, full_name, photo_url, status, deleted_at, classrooms(name, academic_year))'
+    )
     .eq('parent_id', id)
     .is('deleted_at', null)
 
@@ -133,12 +155,15 @@ parents.get('/:id', async (c) => {
       id: string
       full_name: string
       photo_url: string | null
-      classrooms: { name: string } | null
+      status?: string
+      classrooms: { name: string; academic_year?: string } | null
     } | null
     return {
       id: student?.id ?? '',
       full_name: student?.full_name ?? '',
       class_name: student?.classrooms?.name ?? null,
+      class_year: student?.classrooms?.academic_year ?? null,
+      status: student?.status ?? 'active',
       photo_url: student?.photo_url ?? null,
       relationship: link.relationship as string,
     }
@@ -153,9 +178,29 @@ parents.post('/', zValidator('json', parentSchema), async (c) => {
   const { data, error } = await supabase
     .from('parents')
     .insert({ ...body, ...auditCreate(c) })
-    .select('id, full_name, email, phone, access_code, created_at')
+    .select(PARENT_COLUMNS)
     .single()
 
+  if (error?.code === UNIQUE_VIOLATION && body.email) {
+    // The email belongs to a parent already. A deleted one is restored with the new details
+    // and no portal access (as the student form does); a live one is a clash.
+    const { data: restored } = await supabase
+      .from('parents')
+      .update({
+        ...body,
+        deleted_at: null,
+        deleted_by: null,
+        access_code: null,
+        portal_pin_hash: null,
+        ...auditUpdate(c),
+      })
+      .eq('email', body.email)
+      .not('deleted_at', 'is', null)
+      .select(PARENT_COLUMNS)
+      .maybeSingle()
+    if (restored) return c.json(restored, 201)
+    return c.json(EMAIL_TAKEN, 409)
+  }
   if (error) {
     logger.error({ error: error.message }, 'Failed to create parent')
     return c.json({ error: 'Failed to create parent' }, 500)
@@ -173,9 +218,11 @@ parents.put('/:id', zValidator('json', parentSchema.partial()), async (c) => {
     .from('parents')
     .update({ ...body, ...auditUpdate(c) })
     .eq('id', id)
-    .select('id, full_name, email, phone, access_code, created_at')
+    .is('deleted_at', null)
+    .select(PARENT_COLUMNS)
     .single()
 
+  if (error?.code === UNIQUE_VIOLATION) return c.json(EMAIL_TAKEN, 409)
   if (error) {
     logger.error({ error: error.message }, 'Failed to update parent')
     return c.json({ error: 'Failed to update parent' }, 500)
@@ -200,6 +247,26 @@ parents.delete('/:id', async (c) => {
     return c.json({ error: 'Failed to delete parent' }, 500)
   }
   return c.json({ message: 'Parent deleted' })
+})
+
+// POST /bulk-delete — soft delete up to 100 parents and log them out of the portal
+parents.post('/bulk-delete', zValidator('json', bulkIdsSchema), async (c) => {
+  const { ids } = sanitiseStrings(c.req.valid('json'))
+  const [{ data, error }, { error: sessionError }] = await Promise.all([
+    supabase
+      .from('parents')
+      .update(auditDelete(c))
+      .in('id', ids)
+      .is('deleted_at', null)
+      .select('id'),
+    supabase.from('parent_sessions').delete().in('parent_id', ids),
+  ])
+
+  if (error || sessionError) {
+    logger.error({ error: (error ?? sessionError)?.message }, 'Failed to bulk delete parents')
+    return c.json({ error: 'Failed to delete parents' }, 500)
+  }
+  return c.json({ updated: data?.length ?? 0 })
 })
 
 // POST /:id/access-code — generate a unique access code for a parent

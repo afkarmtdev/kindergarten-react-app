@@ -130,6 +130,174 @@ describe('GET / — list parents', () => {
   })
 })
 
+describe('GET / — sort, portal filter and children names', () => {
+  test('lists the live children by name, A to Z', async () => {
+    setMockResponse('parents', {
+      data: [
+        {
+          ...sampleParent,
+          parent_students: [
+            { id: '1', deleted_at: null, students: { full_name: 'Zara', deleted_at: null } },
+            { id: '2', deleted_at: null, students: { full_name: 'Adam', deleted_at: null } },
+            { id: '3', deleted_at: '2026-10-01T00:00:00Z', students: { full_name: 'Gone' } },
+          ],
+        },
+      ],
+      error: null,
+      count: 1,
+    })
+
+    const json = await (await parents.request('/')).json()
+    expect(json.data[0].children_names).toEqual(['Adam', 'Zara'])
+    expect(json.data[0].parent_students).toBeUndefined()
+  })
+
+  test('accepts a whitelisted column, an order and the portal filter', async () => {
+    setMockResponse('parents', { data: [], error: null, count: 0 })
+    expect((await parents.request('/?sort=created_at&order=desc')).status).toBe(200)
+    expect((await parents.request('/?sort=phone')).status).toBe(200)
+    expect((await parents.request('/?portal=yes')).status).toBe(200)
+    expect((await parents.request('/?portal=no')).status).toBe(200)
+  })
+
+  test('orders by name, then id, unless a column is asked for', async () => {
+    setMockResponse('parents', { data: [], error: null, count: 0 })
+    const orders: unknown[][] = []
+    const originalFrom = mockSupabase.from
+    mockSupabase.from = (table: string) => {
+      const chain = originalFrom(table)
+      chain.order = (...args: unknown[]) => {
+        orders.push(args)
+        return chain
+      }
+      return chain
+    }
+    try {
+      await parents.request('/')
+      await parents.request('/?sort=email&order=desc')
+    } finally {
+      mockSupabase.from = originalFrom
+    }
+    expect(orders).toEqual([
+      ['full_name', { ascending: true }],
+      ['id', { ascending: true }],
+      ['email', { ascending: false }],
+      ['id', { ascending: true }],
+    ])
+  })
+
+  test('rejects a column that is not whitelisted, a bad order and a bad portal value', async () => {
+    expect((await parents.request('/?sort=portal_pin_hash')).status).toBe(400)
+    expect((await parents.request('/?sort=full_name&order=sideways')).status).toBe(400)
+    expect((await parents.request('/?portal=maybe')).status).toBe(400)
+  })
+})
+
+// ─── Email already used ──────────────────────────────────────────────────────
+
+describe('email already used by another parent', () => {
+  const taken = { message: 'duplicate key value', code: '23505' }
+
+  test('POST returns 409 with the field when a live parent has the email', async () => {
+    setMockResponse('parents', { data: null, error: taken })
+    const res = await post('/', { full_name: 'Ali', phone: '012', email: 'ali@example.com' })
+    expect(res.status).toBe(409)
+    expect(await res.json()).toEqual({
+      error: 'A parent with this email already exists',
+      field: 'email',
+    })
+  })
+
+  test('POST restores a deleted parent that has the email, without portal access', async () => {
+    const updates: Record<string, unknown>[] = []
+    const originalFrom = mockSupabase.from
+    mockSupabase.from = (table: string) => {
+      const chain = originalFrom(table)
+      // The insert hits the unique index; the restore that follows finds the deleted row
+      chain.single = () => Promise.resolve({ data: null, error: taken })
+      chain.maybeSingle = () => Promise.resolve({ data: sampleParent, error: null })
+      chain.update = (row: Record<string, unknown>) => {
+        updates.push(row)
+        return chain
+      }
+      return chain
+    }
+    try {
+      const res = await post('/', { full_name: 'Ali', phone: '012', email: 'ali@example.com' })
+      expect(res.status).toBe(201)
+      expect((await res.json()).id).toBe(PARENT_ID)
+    } finally {
+      mockSupabase.from = originalFrom
+    }
+    expect(updates).toEqual([
+      expect.objectContaining({
+        full_name: 'Ali',
+        deleted_at: null,
+        deleted_by: null,
+        access_code: null,
+        portal_pin_hash: null,
+      }),
+    ])
+  })
+
+  test('PUT returns 409 with the field', async () => {
+    setMockResponse('parents', { data: null, error: taken })
+    const res = await put(`/${PARENT_ID}`, { email: 'ali@example.com' })
+    expect(res.status).toBe(409)
+    expect((await res.json()).field).toBe('email')
+  })
+})
+
+// ─── POST /bulk-delete ───────────────────────────────────────────────────────
+
+describe('POST /bulk-delete — delete several parents', () => {
+  const OTHER_ID = '00000000-0000-0000-0000-000000000098'
+
+  test('returns how many were removed and logs them out', async () => {
+    setMockResponse('parents', { data: [{ id: PARENT_ID }, { id: OTHER_ID }], error: null })
+    const sessionDeletes: unknown[][] = []
+    const originalFrom = mockSupabase.from
+    mockSupabase.from = (table: string) => {
+      const chain = originalFrom(table)
+      if (table === 'parent_sessions') {
+        chain.in = (...args: unknown[]) => {
+          sessionDeletes.push(args)
+          return chain
+        }
+      }
+      return chain
+    }
+    try {
+      const res = await post('/bulk-delete', { ids: [PARENT_ID, OTHER_ID] })
+      expect(res.status).toBe(200)
+      expect((await res.json()).updated).toBe(2)
+    } finally {
+      mockSupabase.from = originalFrom
+    }
+    expect(sessionDeletes).toEqual([['parent_id', [PARENT_ID, OTHER_ID]]])
+  })
+
+  test('rejects an empty list, more than 100 ids and ids that are not UUIDs', async () => {
+    expect((await post('/bulk-delete', { ids: [] })).status).toBe(400)
+    expect((await post('/bulk-delete', { ids: ['x'] })).status).toBe(400)
+    expect((await post('/bulk-delete', { ids: Array(101).fill(PARENT_ID) })).status).toBe(400)
+  })
+
+  test('generic 500 when the update fails', async () => {
+    setMockResponse('parents', { data: null, error: { message: 'secret detail' } })
+    const res = await post('/bulk-delete', { ids: [PARENT_ID] })
+    expect(res.status).toBe(500)
+    expect((await res.json()).error).toBe('Failed to delete parents')
+  })
+
+  test('generic 500 when the sessions cannot be removed', async () => {
+    setMockResponse('parents', { data: [{ id: PARENT_ID }], error: null })
+    setMockResponse('parent_sessions', { data: null, error: { message: 'secret detail' } })
+    const res = await post('/bulk-delete', { ids: [PARENT_ID] })
+    expect(res.status).toBe(500)
+  })
+})
+
 // ─── GET /by-student/:studentId — Parent shown on the student profile ────────
 
 describe('GET /by-student/:studentId — parent for a student', () => {

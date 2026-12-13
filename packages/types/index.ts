@@ -558,12 +558,16 @@ export interface Parent extends AuditFields {
   // Populated via join in list/detail responses
   children?: ParentChild[]
   children_count?: number
+  /** List responses only: names of the linked children, A to Z */
+  children_names?: string[]
 }
 
 export interface ParentChild {
   id: string
   full_name: string
   class_name: string | null
+  /** Academic year of the child's class */
+  class_year?: string | null
   status: StudentStatus
   photo_url: string | null
   relationship: ParentRelationship

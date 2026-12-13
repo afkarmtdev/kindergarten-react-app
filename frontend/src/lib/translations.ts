@@ -1138,7 +1138,7 @@ export const translations = {
     statusHiddenHelp: 'Graduated and inactive students are hidden from the default list.',
     parentSection: 'Parent or guardian',
     parentSectionHelp:
-      'Parents are matched by email. One portal account covers all of their children.',
+      'Parents are matched by email. One portal account covers all of their children. A second guardian is added on the Parents page.',
     photoSectionHelp: 'Shown on the student list and profile.',
     photoCropHelp: 'JPG, PNG or WebP. You crop it to a square before upload.',
     // Permissions
@@ -1323,6 +1323,35 @@ export const translations = {
     classTeacherHelp:
       'Pick the teacher from the staff logins, or type a name for someone without one.',
     classCreated: 'Created',
+
+    // Parents table and entry page
+    parentsTotal: '{n} parents',
+    newParent: 'New parent',
+    createParent: 'Create parent',
+    deleteParent: 'Delete parent',
+    parentNotFound: 'Parent not found',
+    backToParents: 'Back to parents',
+    colChildren: 'Children',
+    colPortal: 'Portal',
+    portalIssued: 'Portal set up',
+    portalNone: 'No portal access',
+    searchParents: 'Search by name, email or phone...',
+    noParentsFound: 'No parents found',
+    addFirstParent: 'Add a parent, or enter one on a student form.',
+    phoneNumber: 'Phone',
+    emailAddress: 'Email',
+    parentDetailsSection: 'Parent details',
+    parentDetailsHelp:
+      'The person the school calls about the child, and who signs in to the portal.',
+    parentEmailHelp: 'Optional. The student form finds a parent by this email.',
+    parentEmailTaken: 'Another parent already uses this email',
+    parentChildrenHelp:
+      'Every child this person looks after. For a second guardian, add that person as a parent and link the same child.',
+    parentPortalSection: 'Portal access',
+    parentPortalHelp: "One access code and PIN cover all of this parent's children.",
+    linkChild: 'Link a child',
+    linkChildSearch: 'Search students by name...',
+    linkChildHasParent: 'with {name}',
   },
 
   ms: {
@@ -2471,7 +2500,7 @@ export const translations = {
     statusHiddenHelp: 'Pelajar tamat dan tidak aktif disembunyikan daripada senarai lalai.',
     parentSection: 'Ibu bapa atau penjaga',
     parentSectionHelp:
-      'Ibu bapa dipadankan melalui e-mel. Satu akaun portal meliputi semua anak mereka.',
+      'Ibu bapa dipadankan melalui e-mel. Satu akaun portal meliputi semua anak mereka. Penjaga kedua ditambah di halaman Ibu Bapa.',
     photoSectionHelp: 'Dipaparkan pada senarai dan profil pelajar.',
     photoCropHelp:
       'JPG, PNG atau WebP. Anda memotongnya menjadi segi empat sama sebelum dimuat naik.',
@@ -2661,6 +2690,34 @@ export const translations = {
     classTeacherHelp:
       'Pilih guru daripada log masuk kakitangan, atau taip nama bagi yang tiada log masuk.',
     classCreated: 'Dicipta',
+
+    // Parents table and entry page
+    parentsTotal: '{n} ibu bapa',
+    newParent: 'Ibu bapa baharu',
+    createParent: 'Cipta ibu bapa',
+    deleteParent: 'Padam ibu bapa',
+    parentNotFound: 'Ibu bapa tidak dijumpai',
+    backToParents: 'Kembali ke ibu bapa',
+    colChildren: 'Anak',
+    colPortal: 'Portal',
+    portalIssued: 'Portal disediakan',
+    portalNone: 'Tiada akses portal',
+    searchParents: 'Cari nama, e-mel atau telefon...',
+    noParentsFound: 'Tiada ibu bapa ditemui',
+    addFirstParent: 'Tambah ibu bapa, atau masukkan pada borang pelajar.',
+    phoneNumber: 'Telefon',
+    emailAddress: 'E-mel',
+    parentDetailsSection: 'Butiran ibu bapa',
+    parentDetailsHelp: 'Orang yang dihubungi sekolah tentang anak, dan yang log masuk ke portal.',
+    parentEmailHelp: 'Pilihan. Borang pelajar mencari ibu bapa melalui e-mel ini.',
+    parentEmailTaken: 'Ibu bapa lain sudah menggunakan e-mel ini',
+    parentChildrenHelp:
+      'Setiap anak di bawah jagaan orang ini. Untuk penjaga kedua, tambah orang itu sebagai ibu bapa dan pautkan anak yang sama.',
+    parentPortalSection: 'Akses portal',
+    parentPortalHelp: 'Satu kod akses dan PIN meliputi semua anak ibu bapa ini.',
+    linkChild: 'Pautkan anak',
+    linkChildSearch: 'Cari pelajar mengikut nama...',
+    linkChildHasParent: 'bersama {name}',
   },
 } as const
 

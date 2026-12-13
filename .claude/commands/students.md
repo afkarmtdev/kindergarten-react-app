@@ -32,6 +32,8 @@ Shared table and entry shells: see `/admin-table`.
 
 ## Data flow
 
+**The student form takes one adult.** More guardians are added from the Parents entry page (see `/parents`).
+
 **Parent details do not live on the student row.** The form still sends `parent_name`, `parent_email`, `parent_phone`, and the route splits them off.
 
 **Which parent a student shows.** Every read selects `PARENT_JOIN` = `parent_students(created_at, deleted_at, parents(id, full_name, email, phone, deleted_at))`, and `flattenStudent()` picks one with `activeParent()`: the **earliest** live link whose parent is not deleted. Earliest-first keeps the list, the profile, the form and the fee documents on the same parent when a student has several. Result: `student.parent = { full_name, email, phone } | null`, plus `class_name = "<name> (<academic_year>)"`.

@@ -67,12 +67,15 @@ Every admin listing uses one `DataTable`, and every add/edit form is a full page
 - **Row toggles use functional `setSelected`**: fast successive clicks otherwise lost ticks.
 - **Status tab counts**: only the active tab shows a count (`meta.total`). Per-status counts would need an extra query per tab.
 - **Leaving an entry page** asks via `DiscardDialog` for Back/Cancel and via `beforeunload` for tab close/reload. Sidebar links are not guarded: the app uses `BrowserRouter`, and `useBlocker` needs a data router.
+- **A form field that is a list** (a parent's children, line items): keep it in form state and send the difference on save, so Cancel and the discard guard cover it. `pages/parent-form/parentLinks.ts` is the pattern.
+- **A long chip beside the name on the phone row** cuts the name short. Put the chip on the second line (`ParentMobileRow`).
 - **Export** writes every column with a `csv` accessor, visible or not, for all rows matching the filters (or only the ticked rows on the page).
-- **Seeing it without a backend**: build a harness with the project's Vite CLI and a config in the scratchpad (`root` = frontend, `envDir` = scratchpad so `.env` is not loaded, `define` dummy Supabase vars, `resolve.dedupe` for react/router/query/sonner, IIFE output), mock `api.defaults.adapter`, and screenshot with headless Edge. Force the theme with `classList.toggle('dark', ...)` after `setState`, because the shared browser profile rehydrates the last theme.
+- **Seeing it without a backend**: build a harness with the project's Vite CLI and a config in the scratchpad (`root` = frontend, `envDir` = scratchpad so `.env` is not loaded, `define` dummy Supabase vars, `resolve.dedupe` for react/router/query/sonner, IIFE output), mock `api.defaults.adapter`, and screenshot with headless Edge. Force the theme with `classList.toggle('dark', ...)` after `setState`, because the shared browser profile rehydrates the last theme. Run Edge one shot at a time and never give it `</dev/null` as stdin: it then exits without writing the PNG (seen 2026-12-13). Log the harness in by putting any `access_token` in `localStorage` and answering `/auth/me` and `/access/me` in the adapter, or `useCan` grants nothing and every action button is hidden.
 
 ---
 
 ## Change log
 
+- 2026-12-13: Parents converted: tabs on a derived state (portal access), children names from a nested select, entry page with a staged list of links.
 - 2026-12-13: Classes converted (second reference: year filter, rows that cannot be selected, a module action in the row). DataTable gained the customisation props above. User's call: every admin module moves to the data table.
 - 2026-11-15: Created with the Students pilot: shared DataTable, entry page shell, backend `listQuery` helpers.

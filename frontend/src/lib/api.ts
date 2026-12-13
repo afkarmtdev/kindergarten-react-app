@@ -42,6 +42,16 @@ export interface ClassBatchInput {
   capacity: number
 }
 
+export interface ParentFilters {
+  page?: number
+  limit?: number
+  search?: string
+  /** 'yes' = portal access issued, 'no' = not yet. Empty or left out = everyone. */
+  portal?: string
+  sort?: string
+  order?: 'asc' | 'desc'
+}
+
 export interface AttendanceFilters {
   page?: number
   limit?: number
@@ -471,15 +481,20 @@ export const artWallApi = {
 }
 
 export const parentsApi = {
-  getAll: (filters: { page?: number; limit?: number; search?: string } = {}) =>
+  getAll: (filters: ParentFilters = {}) =>
     api
       .get('/parents', { params: filters })
       .then((r) => r.data as PaginatedResponse<import('@/types').Parent>),
-  getById: (id: string) => api.get(`/parents/${id}`).then((r) => r.data),
+  getById: (id: string) =>
+    api.get(`/parents/${id}`).then((r) => r.data as import('@/types').Parent),
+  bulkDelete: (ids: string[]) =>
+    api.post<{ updated: number }>('/parents/bulk-delete', { ids }).then((r) => r.data),
   getByStudent: (studentId: string) =>
     api.get(`/parents/by-student/${studentId}`).then((r) => r.data),
-  create: (data: unknown) => api.post('/parents', data).then((r) => r.data),
-  update: (id: string, data: unknown) => api.put(`/parents/${id}`, data).then((r) => r.data),
+  create: (data: unknown) =>
+    api.post('/parents', data).then((r) => r.data as import('@/types').Parent),
+  update: (id: string, data: unknown) =>
+    api.put(`/parents/${id}`, data).then((r) => r.data as import('@/types').Parent),
   delete: (id: string) => api.delete(`/parents/${id}`).then((r) => r.data),
   generateAccessCode: (id: string) =>
     api.post(`/parents/${id}/access-code`).then((r) => r.data as { access_code: string }),

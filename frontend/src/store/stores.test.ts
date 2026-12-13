@@ -1,6 +1,7 @@
 import { describe, test, expect, beforeEach, vi, afterEach } from 'vitest'
 import { useStudentsStore } from './studentsStore'
 import { useClassesStore } from './classesStore'
+import { useParentsStore } from './parentsStore'
 import { useGalleryStore } from './galleryStore'
 import { useAnnouncementsStore } from './announcementsStore'
 import { useFeesStore } from './feesStore'
@@ -201,6 +202,55 @@ describe('classesStore', () => {
     const s = useClassesStore.getState()
     expect(s.page).toBe(1)
     expect(s.isModalOpen).toBe(false)
+  })
+})
+
+// ═════════════════════════════════════════════════════════════════════════════
+// parentsStore — page, search, portal filter, sort
+// ═════════════════════════════════════════════════════════════════════════════
+
+describe('parentsStore', () => {
+  beforeEach(() => useParentsStore.getState().reset())
+
+  test('defaults: page 1, no search or filter, sorted by name A-Z', () => {
+    expect(useParentsStore.getState()).toMatchObject({
+      page: 1,
+      search: '',
+      portalFilter: '',
+      sort: 'full_name',
+      order: 'asc',
+    })
+  })
+
+  test('search, portal filter and sort each reset page to 1', () => {
+    const s = useParentsStore.getState()
+    s.setPage(3)
+    s.setSearch('aminah')
+    expect(useParentsStore.getState().page).toBe(1)
+    s.setPage(3)
+    s.setPortalFilter('no')
+    expect(useParentsStore.getState().page).toBe(1)
+    s.setPage(3)
+    s.setSort('created_at', 'desc')
+    expect(useParentsStore.getState()).toMatchObject({
+      page: 1,
+      search: 'aminah',
+      portalFilter: 'no',
+      sort: 'created_at',
+      order: 'desc',
+    })
+  })
+
+  test('setPage keeps the search and filter', () => {
+    const s = useParentsStore.getState()
+    s.setSearch('aminah')
+    s.setPortalFilter('yes')
+    s.setPage(4)
+    expect(useParentsStore.getState()).toMatchObject({
+      page: 4,
+      search: 'aminah',
+      portalFilter: 'yes',
+    })
   })
 })
 

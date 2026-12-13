@@ -91,6 +91,9 @@ const InquiriesPage = lazy(() =>
 const ParentsPage = lazy(() =>
   import('@/pages/parents/ParentsPage').then((m) => ({ default: m.ParentsPage }))
 )
+const ParentFormPage = lazy(() =>
+  import('@/pages/parent-form/ParentFormPage').then((m) => ({ default: m.ParentFormPage }))
+)
 const DailyReportsPage = lazy(() =>
   import('@/pages/daily-reports/DailyReportsPage').then((m) => ({ default: m.DailyReportsPage }))
 )
@@ -339,6 +342,14 @@ export default function App() {
                   element={adminPage(<InquiriesPage />, { module: 'inquiries' })}
                 />
                 <Route path="parents" element={adminPage(<ParentsPage />, { module: 'parents' })} />
+                <Route
+                  path="parents/new"
+                  element={adminPage(<ParentFormPage />, { module: 'parents', action: 'create' })}
+                />
+                <Route
+                  path="parents/:id/edit"
+                  element={adminPage(<ParentFormPage />, { module: 'parents', action: 'edit' })}
+                />
                 <Route
                   path="daily-reports"
                   element={adminPage(<DailyReportsPage />, { module: 'daily_reports' })}

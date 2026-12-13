@@ -18,7 +18,7 @@ kindergarten-app/
 │       │   ├── fees.ts              # CRUD for fee_plans + fee_records; /payment, /generate, /export, /summary; report endpoints (class-sheet, monthly-report, annual-report)
 │       │   ├── testimonials.ts      # CRUD + GET /public (no auth, visible only)
 │       │   ├── artWall.ts           # CRUD + /by-student/:studentId; public endpoint in index.ts
-│       │   ├── parents.ts           # CRUD + link/unlink students, access code, PIN, portal access management
+│       │   ├── parents.ts           # CRUD + paginated GET (?search, portal, sort, order), POST /bulk-delete, link/unlink students, access code, PIN, portal access management
 │       │   ├── inquiries.ts         # Public POST (rate-limited 5/IP/10min) — enrollment enquiries
 │       │   ├── inquiriesAdmin.ts    # Authenticated GET (paginated list) + PUT /:id/status for admin review
 │       │   ├── parentAuth.ts        # POST /api/portal/login (public), /logout — access code + PIN auth, issues JWT

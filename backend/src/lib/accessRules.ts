@@ -91,6 +91,7 @@ const SPECIAL_RULES: Rule[] = [
   rule('POST', `/parents/${ID}/link-student`, can('parents', 'edit')),
   rule('DELETE', `/parents/${ID}/unlink-student/${ID}`, can('parents', 'edit')),
   rule('DELETE', `/parents/${ID}/sessions/${ID}`, can('parents', 'edit')),
+  rule('POST', '/parents/bulk-delete', can('parents', 'delete')),
 
   // Upserts: one save covers new and changed rows
   rule('PUT', `/daily-reports/${ID}/${ID}`, can('daily_reports', 'edit')),

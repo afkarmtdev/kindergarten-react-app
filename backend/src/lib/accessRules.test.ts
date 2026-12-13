@@ -88,6 +88,8 @@ describe('resolveRequirement: actions that do not follow the method', () => {
     ['DELETE', `/parents/${ID}/portal-access`, 'parents', 'edit'],
     ['DELETE', `/parents/${ID}/sessions/${ID2}`, 'parents', 'edit'],
     ['DELETE', `/parents/${ID}/unlink-student/${ID2}`, 'parents', 'edit'],
+    ['POST', `/parents/${ID}/link-student`, 'parents', 'edit'],
+    ['POST', '/parents/bulk-delete', 'parents', 'delete'],
     ['PUT', `/daily-reports/${ID}/2026-12-13`, 'daily_reports', 'edit'],
     ['PUT', `/medical-profiles/${ID}`, 'medical', 'edit'],
     ['PUT', `/portfolio-reports/${ID}/2026-T1`, 'portfolio', 'edit'],
