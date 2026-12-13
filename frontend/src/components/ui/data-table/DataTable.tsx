@@ -46,6 +46,8 @@ interface DataTableProps<T extends { id: string }> {
   rowActions?: (row: T) => ReactNode
   /** Stacked layout used below md instead of table columns */
   mobileRow: (row: T) => ReactNode
+  /** Actions at the right of a phone row, where rowActions are not shown: usually a RowMenu */
+  mobileActions?: (row: T) => ReactNode
   emptyState: ReactNode
   /** Every row matching the current filters. Enables Export and "select all N" */
   fetchAll?: () => Promise<T[]>
@@ -103,6 +105,7 @@ export function DataTable<T extends { id: string }>({
   selectionKey,
   rowActions,
   mobileRow,
+  mobileActions,
   emptyState,
   fetchAll,
   exportName,
@@ -442,6 +445,9 @@ export function DataTable<T extends { id: string }>({
                           </div>
                         )}
                         <div className="flex-1 min-w-0">{mobileRow(row)}</div>
+                        {mobileActions && (
+                          <div className="shrink-0 -mr-2 pt-1">{mobileActions(row)}</div>
+                        )}
                       </li>
                     )
                   })}

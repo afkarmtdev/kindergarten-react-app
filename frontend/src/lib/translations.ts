@@ -1352,6 +1352,37 @@ export const translations = {
     linkChild: 'Link a child',
     linkChildSearch: 'Search students by name...',
     linkChildHasParent: 'with {name}',
+
+    // Shared row menu
+    tableMore: 'More actions',
+    close: 'Close',
+
+    // Fees table and entry page
+    feesTotal: '{n} fee records',
+    newFee: 'New fee',
+    createFee: 'Create fee',
+    deleteFee: 'Delete fee',
+    feeNotFound: 'Fee record not found',
+    backToFees: 'Back to fees',
+    feeReports: 'Reports',
+    feeMonth: 'Month',
+    feeAllMonths: 'All months',
+    feeMonthTotals: 'Due in {month}',
+    feeReceiptNo: 'Receipt no.',
+    feeViewProof: 'Payment proof',
+    feeOpenProofPdf: 'Open the PDF',
+    feeStudentHelp: 'Who the fee is charged to. Search by name.',
+    feeStudentFixedHelp:
+      'A fee record stays with its student. Delete it and add a new one to move it.',
+    feeChangeStudent: 'Change',
+    feeDetailsSection: 'Fee details',
+    feeDetailsHelp: 'The description is printed on the invoice, receipt and statement.',
+    feeDueDateHelp: 'The month filter and the reports go by this date.',
+    feeAmountSection: 'Amount',
+    feeAmountHelp: 'Payments are recorded from the fee list, not here.',
+    feeDiscountTooBig: 'The discount cannot be more than the amount',
+    feeToPay: 'To pay',
+    feeWillBeWaived: 'Fully discounted: the record will be marked waived',
   },
 
   ms: {
@@ -2718,6 +2749,37 @@ export const translations = {
     linkChild: 'Pautkan anak',
     linkChildSearch: 'Cari pelajar mengikut nama...',
     linkChildHasParent: 'bersama {name}',
+
+    // Shared row menu
+    tableMore: 'Tindakan lain',
+    close: 'Tutup',
+
+    // Fees table and entry page
+    feesTotal: '{n} rekod fi',
+    newFee: 'Fi baharu',
+    createFee: 'Cipta fi',
+    deleteFee: 'Padam fi',
+    feeNotFound: 'Rekod fi tidak dijumpai',
+    backToFees: 'Kembali ke fi',
+    feeReports: 'Laporan',
+    feeMonth: 'Bulan',
+    feeAllMonths: 'Semua bulan',
+    feeMonthTotals: 'Perlu dibayar pada {month}',
+    feeReceiptNo: 'No. resit',
+    feeViewProof: 'Bukti bayaran',
+    feeOpenProofPdf: 'Buka PDF',
+    feeStudentHelp: 'Pelajar yang dikenakan fi. Cari mengikut nama.',
+    feeStudentFixedHelp:
+      'Rekod fi kekal dengan pelajarnya. Padam dan tambah yang baharu untuk memindahkannya.',
+    feeChangeStudent: 'Tukar',
+    feeDetailsSection: 'Butiran fi',
+    feeDetailsHelp: 'Keterangan dicetak pada invois, resit dan penyata.',
+    feeDueDateHelp: 'Penapis bulan dan laporan mengikut tarikh ini.',
+    feeAmountSection: 'Amaun',
+    feeAmountHelp: 'Bayaran direkodkan dari senarai fi, bukan di sini.',
+    feeDiscountTooBig: 'Diskaun tidak boleh melebihi amaun',
+    feeToPay: 'Perlu dibayar',
+    feeWillBeWaived: 'Diskaun penuh: rekod akan ditanda dikecualikan',
   },
 } as const
 

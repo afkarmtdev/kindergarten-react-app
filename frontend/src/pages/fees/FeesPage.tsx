@@ -1,28 +1,44 @@
-import { useState } from 'react'
+import { useCallback, useEffect, useState } from 'react'
 import { Link } from 'react-router-dom'
-import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query'
-import { Plus, Zap, Download, LayoutList, ClipboardList, BarChart2, TrendingUp } from 'lucide-react'
-import { toast } from 'sonner'
-import { feesApi, classesApi } from '@/lib/api'
+import { useQuery, useQueryClient } from '@tanstack/react-query'
+import { Plus, Wallet, Zap } from 'lucide-react'
+import { classesApi, feesApi } from '@/lib/api'
+import { chunk } from '@/lib/chunk'
+import { fetchAllPages } from '@/lib/fetchAllPages'
 import { useFeesStore } from '@/store/feesStore'
+import { useSettingsStore } from '@/store/settingsStore'
+import { useTablePrefsStore } from '@/store/tablePrefsStore'
 import { useT } from '@/hooks/useT'
 import { usePageTitle } from '@/hooks/usePageTitle'
+import { useOptimisticRemove } from '@/hooks/useOptimisticRemove'
 import { useCan } from '@/hooks/useAccess'
 import { SearchBar } from '@/components/ui/SearchBar'
-import { Pagination } from '@/components/ui/Pagination'
-import { TableRowSkeleton } from '@/components/ui/Skeletons'
-import { FeeRecordModal } from '@/components/admin/FeeRecordModal'
+import { EmptyState } from '@/components/ui/Skeletons'
+import { DeleteDialog } from '@/components/ui/DeleteDialog'
+import { PageHeader } from '@/components/ui/PageHeader'
+import { primaryButton, secondaryButton, toolButton } from '@/components/ui/styles'
+import { DataTable } from '@/components/ui/data-table/DataTable'
+import { FilterSelect } from '@/components/ui/data-table/FilterSelect'
+import { StatusTabs } from '@/components/ui/data-table/StatusTabs'
 import { GenerateFeesModal } from '@/components/admin/GenerateFeesModal'
 import { RecordPaymentModal } from '@/components/admin/RecordPaymentModal'
 import { ReceiptView } from '@/components/admin/ReceiptView'
 import { FeeInvoice } from '@/components/admin/FeeInvoice'
 import { EnrollmentLetterView } from '@/components/admin/EnrollmentLetterView'
 import { MonthlyCollectionReport } from '@/components/admin/MonthlyCollectionReport'
-import { FeeTableRow } from './components/FeeTableRow'
-import { ClassCollectionSheet } from './components/ClassCollectionSheet'
 import type { FeeRecord } from '@/types'
+import { useFeeColumns } from './useFeeColumns'
+import { FEE_STATUS, FEE_STATUSES } from './feeStatus'
+import { formatRM } from './constants'
+import { ClassCollectionSheet } from './components/ClassCollectionSheet'
+import { FeeMobileRow } from './components/FeeMobileRow'
+import { FeeProofDialog } from './components/FeeProofDialog'
+import { FeeReportsMenu } from './components/FeeReportsMenu'
+import { FeeRowActions, type FeeRowHandlers } from './components/FeeRowActions'
 
-const LIMIT = 20
+const TABLE_ID = 'fees'
+const DEFAULT_LIMIT = 20
+const BULK_LIMIT = 100
 
 export function FeesPage() {
   usePageTitle('Fees')
@@ -35,343 +51,318 @@ export function FeesPage() {
     statusFilter,
     monthFilter,
     classFilter,
+    sort,
+    order,
     setPage,
     setSearch,
     setStatusFilter,
     setMonthFilter,
     setClassFilter,
+    setSort,
   } = useFeesStore()
+  const limit = useTablePrefsStore((s) => s.limits[TABLE_ID] ?? DEFAULT_LIMIT)
+  const lang = useSettingsStore((s) => s.lang)
 
-  const [addModal, setAddModal] = useState(false)
-  const [editRecord, setEditRecord] = useState<FeeRecord | null | undefined>(undefined)
-  const [generateModal, setGenerateModal] = useState(false)
-  const [paymentRecord, setPaymentRecord] = useState<FeeRecord | null>(null)
-  const [receiptData, setReceiptData] = useState<{ record: FeeRecord; amount: number } | null>(null)
+  const [generateOpen, setGenerateOpen] = useState(false)
+  const [deleting, setDeleting] = useState<FeeRecord | null>(null)
+  const [paying, setPaying] = useState<FeeRecord | null>(null)
+  const [receipt, setReceipt] = useState<{ record: FeeRecord; amount: number } | null>(null)
+  const [invoice, setInvoice] = useState<FeeRecord | null>(null)
+  const [overdue, setOverdue] = useState<FeeRecord | null>(null)
+  const [enrolment, setEnrolment] = useState<FeeRecord | null>(null)
+  const [proof, setProof] = useState<FeeRecord | null>(null)
+  const [sheetOpen, setSheetOpen] = useState(false)
+  const [monthlyOpen, setMonthlyOpen] = useState(false)
 
-  // Finance document modals
-  const [invoiceRecord, setInvoiceRecord] = useState<FeeRecord | null>(null)
-  const [overdueRecord, setOverdueRecord] = useState<FeeRecord | null>(null)
-  const [enrollmentRecord, setEnrollmentRecord] = useState<FeeRecord | null>(null)
-  const [collectionSheetOpen, setCollectionSheetOpen] = useState(false)
-  const [monthlyReportOpen, setMonthlyReportOpen] = useState(false)
+  const viewProof = useCallback((record: FeeRecord) => setProof(record), [])
+  const columns = useFeeColumns(viewProof)
 
-  const { data, isLoading, isFetching } = useQuery({
-    queryKey: [
-      'fees',
-      { page, search, status: statusFilter, month: monthFilter, class_id: classFilter },
-    ],
-    queryFn: () =>
-      feesApi.getAll({
-        page,
-        limit: LIMIT,
-        search: search || undefined,
-        status: statusFilter || undefined,
-        month: monthFilter || undefined,
-        class_id: classFilter || undefined,
-      }),
-    placeholderData: (prev) => prev,
-  })
+  const filters = {
+    search,
+    status: statusFilter,
+    month: monthFilter,
+    class_id: classFilter,
+    sort,
+    order,
+  }
 
   const { data: classesData } = useQuery({
     queryKey: ['classes', { page: 1, search: '', status: 'active' }],
     queryFn: () => classesApi.getAll({ limit: 50, status: 'active' }),
+    staleTime: 60_000,
   })
-
-  const deleteMutation = useMutation({
-    mutationFn: (id: string) => feesApi.delete(id),
-    onMutate: async (id: string) => {
-      await queryClient.cancelQueries({ queryKey: ['fees'] })
-      const snapshot = queryClient.getQueriesData<{
-        data: { id: string }[]
-        meta: { total: number }
-      }>({ queryKey: ['fees'] })
-      queryClient.setQueriesData<{ data: { id: string }[]; meta: { total: number } }>(
-        { queryKey: ['fees'] },
-        (old) =>
-          old?.data
-            ? {
-                ...old,
-                data: old.data.filter((item) => item.id !== id),
-                meta: { ...old.meta, total: Math.max(0, (old.meta?.total ?? 1) - 1) },
-              }
-            : old
-      )
-      return { snapshot }
-    },
-    onSuccess: () => {
-      toast.success('Fee record removed')
-    },
-    onError: (err: unknown, _id, ctx) => {
-      ctx?.snapshot?.forEach(([key, data]) => queryClient.setQueryData(key, data))
-      const msg =
-        (err as { response?: { data?: { error?: string } } })?.response?.data?.error ??
-        'Failed to remove. Please try again.'
-      toast.error(msg)
-    },
-    onSettled: () => {
-      queryClient.invalidateQueries({ queryKey: ['fees'] })
-    },
-  })
-
-  const handleExport = async () => {
-    try {
-      const blob = await feesApi.exportCsv(monthFilter)
-      const url = URL.createObjectURL(blob)
-      const a = document.createElement('a')
-      a.href = url
-      a.download = `fees-${monthFilter}.csv`
-      a.click()
-      URL.revokeObjectURL(url)
-    } catch {
-      toast.error('Failed to export CSV.')
-    }
-  }
-
-  const records = data?.data ?? []
-  const totalPages = data?.meta.totalPages ?? 1
-  const totalRecords = data?.meta.total ?? 0
   const classes = classesData?.data ?? []
 
-  const statusLabel = (s: string) => {
-    const map: Record<string, string> = {
-      unpaid: t('feeStatusUnpaid'),
-      partial: t('feeStatusPartial'),
-      paid: t('feeStatusPaid'),
-      waived: t('feeStatusWaived'),
+  const { data, isLoading, isFetching } = useQuery({
+    queryKey: ['fees', { page, limit, ...filters }],
+    queryFn: () => feesApi.getAll({ page, limit, ...filters }),
+    placeholderData: (prev) => prev,
+    staleTime: 30_000,
+  })
+  const records = data?.data ?? []
+  const meta = data?.meta
+
+  // Totals of everything due in the month, whatever the other filters say
+  const { data: summary } = useQuery({
+    queryKey: ['fees', 'summary', monthFilter],
+    queryFn: () => feesApi.getSummary(monthFilter),
+    enabled: !!monthFilter,
+    staleTime: 30_000,
+  })
+
+  // Warm the next page so paging feels instant
+  useEffect(() => {
+    if (data && page < data.meta.totalPages) {
+      const next = {
+        page: page + 1,
+        limit,
+        search,
+        status: statusFilter,
+        month: monthFilter,
+        class_id: classFilter,
+        sort,
+        order,
+      }
+      queryClient.prefetchQuery({
+        queryKey: ['fees', next],
+        queryFn: () => feesApi.getAll(next),
+        staleTime: 30_000,
+      })
     }
-    return map[s] ?? s
+  }, [data, page, limit, search, statusFilter, monthFilter, classFilter, sort, order, queryClient])
+
+  const remove = useOptimisticRemove({
+    queryKey: ['fees'],
+    remove: async (ids) => {
+      if (ids.length === 1) return feesApi.delete(ids[0])
+      for (const group of chunk(ids, BULK_LIMIT)) await feesApi.bulkDelete(group)
+    },
+    successMessage: (n) => (n === 1 ? 'Fee record removed' : `${n} fee records removed`),
+    errorMessage: 'Failed to remove fee records. Please try again.',
+  })
+
+  const fetchAll = () => fetchAllPages((p, l) => feesApi.getAll({ ...filters, page: p, limit: l }))
+
+  const handlers: FeeRowHandlers = {
+    onPay: can.edit ? setPaying : undefined,
+    onDelete: can.delete ? setDeleting : undefined,
+    onReceipt: (r) => setReceipt({ record: r, amount: Number(r.amount_paid) }),
+    onInvoice: setInvoice,
+    onOverdue: setOverdue,
+    onEnrolment: setEnrolment,
+    onProof: setProof,
   }
 
-  const selectCls =
-    'px-3 py-2 rounded-xl border border-gray-200 dark:border-gray-700 bg-white dark:bg-gray-800 text-gray-700 dark:text-gray-300 text-sm focus:outline-none focus:ring-2 focus:ring-kinder-orange/30 focus:border-kinder-orange transition-colors'
+  const hasFilters = Boolean(search || classFilter || statusFilter)
+  const monthLabel = monthFilter
+    ? new Date(`${monthFilter}-01T00:00:00`).toLocaleDateString(lang === 'ms' ? 'ms-MY' : 'en-GB', {
+        month: 'long',
+        year: 'numeric',
+      })
+    : ''
 
   return (
-    <div className="p-4 md:p-8">
-      {/* Header */}
-      <div className="flex flex-col gap-4 md:flex-row md:items-center md:justify-between mb-6">
-        <div>
-          <h1 className="text-2xl md:text-3xl font-fun font-bold text-gray-900 dark:text-gray-100">
-            {t('fees')}
-          </h1>
-          {data && (
-            <p className="text-sm text-gray-500 dark:text-gray-400 mt-0.5">
-              {data.meta.total} records
-            </p>
-          )}
-        </div>
-        <div className="grid grid-cols-2 md:flex md:flex-wrap gap-2 items-center">
-          <Link
-            to="/admin/fee-plans"
-            className="flex items-center justify-center gap-1.5 px-4 py-2 rounded-xl border border-gray-200 dark:border-gray-700 text-gray-600 dark:text-gray-400 text-sm font-semibold hover:bg-gray-50 dark:hover:bg-gray-800 transition-colors"
-          >
-            <LayoutList size={15} />
-            {t('feePlans')}
-          </Link>
-          <button
-            onClick={() => setCollectionSheetOpen(true)}
-            className="flex items-center justify-center gap-1.5 px-4 py-2 rounded-xl border border-gray-200 dark:border-gray-700 text-gray-600 dark:text-gray-400 text-sm font-semibold hover:bg-gray-50 dark:hover:bg-gray-800 transition-colors"
-          >
-            <ClipboardList size={15} />
-            {t('printCollectionSheet')}
-          </button>
-          <button
-            onClick={() => setMonthlyReportOpen(true)}
-            className="flex items-center justify-center gap-1.5 px-4 py-2 rounded-xl border border-gray-200 dark:border-gray-700 text-gray-600 dark:text-gray-400 text-sm font-semibold hover:bg-gray-50 dark:hover:bg-gray-800 transition-colors"
-          >
-            <BarChart2 size={15} />
-            {t('monthlyReport')}
-          </button>
-          <Link
-            to="/admin/fees/annual-report"
-            className="flex items-center justify-center gap-1.5 px-4 py-2 rounded-xl border border-gray-200 dark:border-gray-700 text-gray-600 dark:text-gray-400 text-sm font-semibold hover:bg-gray-50 dark:hover:bg-gray-800 transition-colors"
-          >
-            <TrendingUp size={15} />
-            {t('annualReport')}
-          </Link>
-          <button
-            onClick={handleExport}
-            className="flex items-center justify-center gap-1.5 px-4 py-2 rounded-xl border border-gray-200 dark:border-gray-700 text-gray-600 dark:text-gray-400 text-sm font-semibold hover:bg-gray-50 dark:hover:bg-gray-800 transition-colors"
-          >
-            <Download size={15} />
-            {t('exportCsv')}
-          </button>
-          {can.create && (
-            <button
-              onClick={() => setGenerateModal(true)}
-              className="flex items-center justify-center gap-1.5 px-4 py-2.5 rounded-xl bg-kinder-blue text-white text-sm font-semibold hover:opacity-90 transition-opacity"
-            >
-              <Zap size={15} />
-              {t('generateFees')}
-            </button>
-          )}
-          {can.create && (
-            <button
-              onClick={() => setAddModal(true)}
-              className="flex items-center justify-center gap-1.5 px-4 py-2.5 rounded-xl bg-kinder-orange text-white text-sm font-semibold hover:bg-orange-600 transition-colors col-span-2 md:col-span-1"
-            >
-              <Plus size={15} />
-              {t('addFeeRecord')}
-            </button>
-          )}
-        </div>
-      </div>
+    <div className="p-4 md:p-8 space-y-5">
+      <PageHeader
+        group={t('finance')}
+        title={t('fees')}
+        subtitle={meta ? t('feesTotal', { n: meta.total }) : t('loading')}
+        actions={
+          <>
+            <FeeReportsMenu
+              className="flex-1 md:flex-none"
+              onCollectionSheet={() => setSheetOpen(true)}
+              onMonthlyReport={() => setMonthlyOpen(true)}
+            />
+            {can.create && (
+              <>
+                <button
+                  type="button"
+                  onClick={() => setGenerateOpen(true)}
+                  className={`${secondaryButton} flex-1 md:flex-none`}
+                >
+                  <Zap size={16} />
+                  {t('generateFees')}
+                </button>
+                <Link to="/admin/fees/new" className={`${primaryButton} basis-full md:basis-auto`}>
+                  <Plus size={16} />
+                  {t('newFee')}
+                </Link>
+              </>
+            )}
+          </>
+        }
+      />
 
-      {/* Filters */}
-      <div className="flex flex-wrap gap-3 mb-5">
-        <SearchBar value={search} onChange={setSearch} placeholder={t('searchFees')} />
-        <select
-          value={statusFilter}
-          onChange={(e) => setStatusFilter(e.target.value)}
-          className={selectCls}
-        >
-          <option value="">{t('allStatuses')}</option>
-          {['unpaid', 'partial', 'paid', 'waived'].map((s) => (
-            <option key={s} value={s}>
-              {statusLabel(s)}
-            </option>
-          ))}
-        </select>
-        <input
-          type="month"
-          value={monthFilter}
-          onChange={(e) => setMonthFilter(e.target.value)}
-          className={selectCls}
-        />
-        <select
-          value={classFilter}
-          onChange={(e) => setClassFilter(e.target.value)}
-          className={selectCls}
-        >
-          <option value="">{t('allClasses')}</option>
-          {classes.map((cls) => (
-            <option key={cls.id} value={cls.id}>
-              {cls.name}
-            </option>
-          ))}
-        </select>
-      </div>
-
-      {/* Table */}
-      <div
-        className={`bg-white dark:bg-gray-900 rounded-3xl shadow-sm border-2 border-gray-200 dark:border-gray-800 overflow-hidden transition-opacity ${isFetching ? 'opacity-60' : ''}`}
-      >
-        <div className="overflow-x-auto">
-          <table className="w-full text-sm">
-            <thead>
-              <tr className="border-b border-gray-200 dark:border-gray-800 bg-gray-50/80 dark:bg-gray-800/60">
-                <th className="text-left px-4 py-3 font-semibold text-gray-500 dark:text-gray-400 text-xs uppercase tracking-wide">
-                  {t('feeStudent')}
-                </th>
-                <th className="text-left px-4 py-3 font-semibold text-gray-500 dark:text-gray-400 text-xs uppercase tracking-wide">
-                  {t('feeType')}
-                </th>
-                <th className="text-left px-4 py-3 font-semibold text-gray-500 dark:text-gray-400 text-xs uppercase tracking-wide hidden md:table-cell">
-                  {t('feeDesc')}
-                </th>
-                <th className="text-left px-4 py-3 font-semibold text-gray-500 dark:text-gray-400 text-xs uppercase tracking-wide hidden md:table-cell">
-                  {t('feeDueDate')}
-                </th>
-                <th className="text-right px-4 py-3 font-semibold text-gray-500 dark:text-gray-400 text-xs uppercase tracking-wide">
-                  {t('feeOwed')}
-                </th>
-                <th className="text-right px-4 py-3 font-semibold text-gray-500 dark:text-gray-400 text-xs uppercase tracking-wide hidden md:table-cell">
-                  {t('feePaid')}
-                </th>
-                <th className="text-center px-4 py-3 font-semibold text-gray-500 dark:text-gray-400 text-xs uppercase tracking-wide">
-                  {t('feeStatus')}
-                </th>
-                <th className="px-4 py-3" />
-              </tr>
-            </thead>
-            <tbody className="divide-y divide-gray-200 dark:divide-gray-800">
-              {isLoading ? (
-                Array.from({ length: 8 }).map((_, i) => <TableRowSkeleton key={i} cols={8} />)
-              ) : records.length === 0 ? (
-                <tr>
-                  <td colSpan={8} className="py-16 text-center text-gray-400 dark:text-gray-600">
-                    {search || statusFilter || !can.create ? t('noFeesFound') : t('addFirstFee')}
-                  </td>
-                </tr>
-              ) : (
-                records.map((record) => (
-                  <FeeTableRow
-                    key={record.id}
-                    record={record}
-                    onPay={can.edit ? setPaymentRecord : undefined}
-                    onPrintReceipt={(r) =>
-                      setReceiptData({ record: r, amount: Number(r.amount_paid) })
-                    }
-                    onEdit={can.edit ? setEditRecord : undefined}
-                    onDelete={can.delete ? (id) => deleteMutation.mutate(id) : undefined}
-                    onPrintInvoice={setInvoiceRecord}
-                    onPrintOverdue={setOverdueRecord}
-                    onPrintEnrollment={setEnrollmentRecord}
-                  />
-                ))
-              )}
-            </tbody>
-          </table>
-        </div>
-      </div>
-
-      {/* Pagination */}
-      {totalPages > 1 && (
-        <div className="mt-6">
-          <Pagination
-            page={page}
-            totalPages={totalPages}
-            total={totalRecords}
-            limit={LIMIT}
-            onPageChange={setPage}
+      <DataTable
+        tableId={TABLE_ID}
+        columns={columns}
+        rows={records}
+        isLoading={isLoading}
+        isFetching={isFetching}
+        sort={{ key: sort, order }}
+        onSortChange={(s) => setSort(s.key, s.order)}
+        page={page}
+        totalPages={meta?.totalPages ?? 0}
+        total={meta?.total ?? 0}
+        limit={limit}
+        limitOptions={[10, 20, 50, 100]}
+        onPageChange={setPage}
+        selectionKey={JSON.stringify(filters)}
+        // A record with money against it is never deleted, alone or in bulk
+        isRowSelectable={can.delete ? (r) => r.status === 'unpaid' : undefined}
+        tabs={
+          <StatusTabs
+            tabs={[
+              { value: '', label: t('all') },
+              ...FEE_STATUSES.map((s) => ({ value: s, label: t(FEE_STATUS[s].label) })),
+            ]}
+            value={statusFilter}
+            onChange={setStatusFilter}
+            count={meta?.total}
           />
-        </div>
-      )}
+        }
+        filters={
+          <>
+            <div className="w-full md:w-64">
+              <SearchBar
+                compact
+                value={search}
+                onChange={setSearch}
+                placeholder={t('searchFees')}
+              />
+            </div>
+            <label className={`${toolButton} flex-1 md:flex-none cursor-pointer`}>
+              <span className="text-gray-500 dark:text-gray-400 font-semibold">
+                {t('feeMonth')}
+              </span>
+              <input
+                type="month"
+                value={monthFilter}
+                onChange={(e) => setMonthFilter(e.target.value)}
+                className="min-w-0 flex-1 bg-transparent font-bold text-gray-800 dark:text-gray-100 focus:outline-none dark:[color-scheme:dark]"
+              />
+            </label>
+            <FilterSelect
+              className="flex-1 md:flex-none"
+              label={t('class')}
+              value={classFilter}
+              onChange={setClassFilter}
+              options={[
+                { value: '', label: t('all') },
+                ...classes.map((c) => ({ value: c.id, label: `${c.name} (${c.academic_year})` })),
+              ]}
+            />
+            {monthFilter && (
+              <button
+                type="button"
+                onClick={() => setMonthFilter('')}
+                className="h-9 px-2 text-xs font-extrabold text-gray-500 dark:text-gray-400 hover:text-ink-peach transition-colors"
+              >
+                {t('feeAllMonths')}
+              </button>
+            )}
+          </>
+        }
+        rowActions={(r) => (
+          <FeeRowActions record={r} canEdit={can.edit} variant="table" {...handlers} />
+        )}
+        mobileRow={(r) => <FeeMobileRow record={r} canEdit={can.edit} />}
+        mobileActions={(r) => (
+          <FeeRowActions record={r} canEdit={can.edit} variant="menu" {...handlers} />
+        )}
+        emptyState={
+          <EmptyState
+            icon={Wallet}
+            title={t('noFeesFound')}
+            subtitle={
+              search
+                ? t('noResultsFor', { q: search })
+                : hasFilters || !can.create
+                  ? ''
+                  : t('addFirstFee')
+            }
+          />
+        }
+        footer={
+          summary && monthFilter ? (
+            <dl className="flex flex-wrap items-center gap-x-6 gap-y-1 tabular-nums">
+              <dt className="sr-only">{t('feeMonth')}</dt>
+              <dd className="font-extrabold text-gray-900 dark:text-white">
+                {t('feeMonthTotals', { month: monthLabel })}
+              </dd>
+              {(
+                [
+                  ['feeOwed', summary.total_owed, 'text-gray-900 dark:text-white'],
+                  ['feePaid', summary.total_paid, 'text-ink-mint'],
+                  ['feeBalance', summary.total_outstanding, 'text-red-600 dark:text-red-400'],
+                ] as const
+              ).map(([label, value, tone]) => (
+                <div key={label} className="flex items-baseline gap-1.5">
+                  <dt className="text-gray-500 dark:text-gray-400">{t(label)}</dt>
+                  <dd className={`font-extrabold ${tone}`}>{formatRM(value)}</dd>
+                </div>
+              ))}
+              <div className="flex items-baseline gap-1.5">
+                <dt className="text-gray-500 dark:text-gray-400">{t('overdueCount')}</dt>
+                <dd className="font-extrabold text-gray-900 dark:text-white">
+                  {summary.overdue_count}
+                </dd>
+              </div>
+            </dl>
+          ) : undefined
+        }
+        fetchAll={fetchAll}
+        exportName={monthFilter ? `fees-${monthFilter}` : 'fees'}
+        onBulkDelete={can.delete ? (ids) => remove.mutate(ids) : undefined}
+      />
 
-      {/* Modals */}
-      {addModal && <FeeRecordModal record={null} onClose={() => setAddModal(false)} />}
-      {editRecord !== undefined && (
-        <FeeRecordModal record={editRecord} onClose={() => setEditRecord(undefined)} />
-      )}
-      {generateModal && <GenerateFeesModal onClose={() => setGenerateModal(false)} />}
-      {paymentRecord && (
+      <DeleteDialog
+        show={!!deleting}
+        itemName={deleting?.description ?? deleting?.students?.full_name}
+        onConfirm={() => {
+          const id = deleting?.id
+          setDeleting(null)
+          if (id) remove.mutate([id])
+        }}
+        onCancel={() => setDeleting(null)}
+      />
+      {generateOpen && <GenerateFeesModal onClose={() => setGenerateOpen(false)} />}
+      {paying && (
         <RecordPaymentModal
-          record={paymentRecord}
-          onClose={() => setPaymentRecord(null)}
+          record={paying}
+          onClose={() => setPaying(null)}
           onPaymentDone={(updated) => {
-            setPaymentRecord(null)
-            setReceiptData({ record: updated, amount: updated.this_payment })
+            setPaying(null)
+            setReceipt({ record: updated, amount: updated.this_payment })
           }}
         />
       )}
-      {receiptData && (
+      {receipt && (
         <ReceiptView
-          record={receiptData.record}
-          thisPayment={receiptData.amount}
-          onClose={() => setReceiptData(null)}
+          record={receipt.record}
+          thisPayment={receipt.amount}
+          onClose={() => setReceipt(null)}
         />
       )}
-      {invoiceRecord && (
-        <FeeInvoice record={invoiceRecord} onClose={() => setInvoiceRecord(null)} />
+      {invoice && <FeeInvoice record={invoice} onClose={() => setInvoice(null)} />}
+      {overdue && (
+        <FeeInvoice record={overdue} variant="overdue-notice" onClose={() => setOverdue(null)} />
       )}
-      {overdueRecord && (
-        <FeeInvoice
-          record={overdueRecord}
-          variant="overdue-notice"
-          onClose={() => setOverdueRecord(null)}
-        />
-      )}
-      {enrollmentRecord && (
-        <EnrollmentLetterView record={enrollmentRecord} onClose={() => setEnrollmentRecord(null)} />
-      )}
-      {collectionSheetOpen && (
+      {enrolment && <EnrollmentLetterView record={enrolment} onClose={() => setEnrolment(null)} />}
+      {proof && <FeeProofDialog record={proof} onClose={() => setProof(null)} />}
+      {sheetOpen && (
         <ClassCollectionSheet
           initialClass={classFilter}
           initialMonth={monthFilter}
-          onClose={() => setCollectionSheetOpen(false)}
+          onClose={() => setSheetOpen(false)}
         />
       )}
-      {monthlyReportOpen && (
-        <MonthlyCollectionReport month={monthFilter} onClose={() => setMonthlyReportOpen(false)} />
+      {monthlyOpen && (
+        <MonthlyCollectionReport
+          month={monthFilter || new Date().toISOString().slice(0, 7)}
+          onClose={() => setMonthlyOpen(false)}
+        />
       )}
     </div>
   )

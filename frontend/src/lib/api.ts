@@ -212,11 +212,17 @@ export const feesApi = {
       status?: string
       month?: string
       class_id?: string
+      sort?: string
+      order?: 'asc' | 'desc'
     } = {}
   ) =>
     api
       .get('/fees', { params: filters })
       .then((r) => r.data as PaginatedResponse<import('@/types').FeeRecord>),
+  getById: (id: string) =>
+    api.get(`/fees/${id}`).then((r) => r.data as import('@/types').FeeRecord),
+  bulkDelete: (ids: string[]) =>
+    api.post<{ updated: number }>('/fees/bulk-delete', { ids }).then((r) => r.data),
   create: (data: unknown) => api.post('/fees', data).then((r) => r.data),
   generate: (data: unknown) => api.post('/fees/generate', data).then((r) => r.data),
   update: (id: string, data: unknown) => api.put(`/fees/${id}`, data).then((r) => r.data),
@@ -229,10 +235,6 @@ export const feesApi = {
   delete: (id: string) => api.delete(`/fees/${id}`).then((r) => r.data),
   getStatement: (studentId: string, year: number) =>
     api.get(`/fees/statement/${studentId}`, { params: { year } }).then((r) => r.data),
-  exportCsv: (month: string) =>
-    api
-      .get('/fees/export', { params: { month }, responseType: 'blob' })
-      .then((r) => r.data as Blob),
   getSummary: (month: string) =>
     api
       .get('/fees/summary', { params: { month } })

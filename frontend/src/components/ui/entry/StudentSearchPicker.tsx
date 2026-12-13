@@ -10,14 +10,24 @@ import type { Student } from '@/types'
 const MIN_CHARS = 2
 const RESULTS = 6
 
-interface StudentLinkPickerProps {
-  /** Students already on the list; left out of the results */
-  excludeIds: string[]
+interface StudentSearchPickerProps {
+  /** Text above the search box */
+  label: string
+  /** Students already chosen; left out of the results */
+  excludeIds?: string[]
   onPick: (student: Student) => void
+  required?: boolean
+  error?: string
 }
 
 /** Search box that finds active students by name and hands the picked one back */
-export function StudentLinkPicker({ excludeIds, onPick }: StudentLinkPickerProps) {
+export function StudentSearchPicker({
+  label,
+  excludeIds = [],
+  onPick,
+  required = false,
+  error,
+}: StudentSearchPickerProps) {
   const t = useT()
   const [text, setText] = useState('')
   const [search, setSearch] = useState('')
@@ -39,10 +49,11 @@ export function StudentLinkPicker({ excludeIds, onPick }: StudentLinkPickerProps
   return (
     <div>
       <label
-        htmlFor="link_child"
+        htmlFor="student_search"
         className="block text-xs font-extrabold text-gray-600 dark:text-gray-300 mb-1.5"
       >
-        {t('linkChild')}
+        {label}
+        {required && <span className="text-kinder-orange"> *</span>}
       </label>
       <div className="relative">
         <Search
@@ -50,7 +61,7 @@ export function StudentLinkPicker({ excludeIds, onPick }: StudentLinkPickerProps
           className="absolute left-3.5 top-1/2 -translate-y-1/2 pointer-events-none text-gray-400 dark:text-gray-500"
         />
         <input
-          id="link_child"
+          id="student_search"
           type="search"
           value={text}
           onChange={(e) => setText(e.target.value)}
@@ -60,7 +71,7 @@ export function StudentLinkPicker({ excludeIds, onPick }: StudentLinkPickerProps
           }}
           placeholder={t('linkChildSearch')}
           autoComplete="off"
-          className={`${inputClass()} pl-10 pr-10`}
+          className={`${inputClass(!!error)} pl-10 pr-10`}
         />
         {isFetching && (
           <Loader
@@ -69,6 +80,12 @@ export function StudentLinkPicker({ excludeIds, onPick }: StudentLinkPickerProps
           />
         )}
       </div>
+
+      {error && (
+        <p role="alert" className="mt-1.5 text-xs font-bold text-red-600 dark:text-red-400">
+          {error}
+        </p>
+      )}
 
       {ready && data && (
         <ul className="mt-2 rounded-xl border-2 border-gray-200 dark:border-gray-800 divide-y divide-gray-100 dark:divide-gray-800 overflow-hidden">

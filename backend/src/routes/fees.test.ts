@@ -1197,3 +1197,85 @@ describe('Fee Records — class on the fee date', () => {
     ).toEqual(['Rose (2026)', 'Lily (2027)'])
   })
 })
+
+describe('Fee Records — GET / sort', () => {
+  test('orders by due date then created, newest first, unless a column is asked for', async () => {
+    setMockResponse('fee_records', { data: [], error: null, count: 0 })
+    const orders: unknown[][] = []
+    const originalFrom = mockSupabase.from
+    mockSupabase.from = (table: string) => {
+      const chain = originalFrom(table)
+      if (table === 'fee_records') {
+        chain.order = (...args: unknown[]) => {
+          orders.push(args)
+          return chain
+        }
+      }
+      return chain
+    }
+    try {
+      expect((await fees.request('/')).status).toBe(200)
+      expect((await fees.request('/?sort=amount_owed&order=desc')).status).toBe(200)
+    } finally {
+      mockSupabase.from = originalFrom
+    }
+    expect(orders).toEqual([
+      ['due_date', { ascending: false }],
+      ['created_at', { ascending: false }],
+      ['id', { ascending: true }],
+      ['amount_owed', { ascending: false }],
+      ['id', { ascending: true }],
+    ])
+  })
+
+  test('rejects a column that is not whitelisted, and a bad order', async () => {
+    expect((await fees.request('/?sort=payment_proof_url')).status).toBe(400)
+    expect((await fees.request('/?sort=status&order=sideways')).status).toBe(400)
+  })
+})
+
+describe('Fee Records — POST /bulk-delete', () => {
+  const A = '00000000-0000-0000-0000-00000000000a'
+  const B = '00000000-0000-0000-0000-00000000000b'
+  const post = (body: unknown) =>
+    fees.request('/bulk-delete', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(body),
+    })
+
+  test('removes only unpaid records and returns how many', async () => {
+    setMockResponse('fee_records', { data: [{ id: A }], error: null })
+    const filters: unknown[][] = []
+    const originalFrom = mockSupabase.from
+    mockSupabase.from = (table: string) => {
+      const chain = originalFrom(table)
+      chain.eq = (...args: unknown[]) => {
+        filters.push(args)
+        return chain
+      }
+      return chain
+    }
+    try {
+      const res = await post({ ids: [A, B] })
+      expect(res.status).toBe(200)
+      expect((await res.json()).updated).toBe(1)
+    } finally {
+      mockSupabase.from = originalFrom
+    }
+    expect(filters).toEqual([['status', 'unpaid']])
+  })
+
+  test('rejects an empty list, more than 100 ids and ids that are not UUIDs', async () => {
+    expect((await post({ ids: [] })).status).toBe(400)
+    expect((await post({ ids: ['x'] })).status).toBe(400)
+    expect((await post({ ids: Array(101).fill(A) })).status).toBe(400)
+  })
+
+  test('generic 500 when the update fails', async () => {
+    setMockResponse('fee_records', { data: null, error: { message: 'secret detail' } })
+    const res = await post({ ids: [A] })
+    expect(res.status).toBe(500)
+    expect((await res.json()).error).toBe('Failed to delete fee records')
+  })
+})

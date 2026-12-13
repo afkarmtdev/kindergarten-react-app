@@ -4,7 +4,7 @@ import { inputClass, rowDeleteButton } from '@/components/ui/styles'
 import { AvatarCell } from '@/components/ui/data-table/AvatarCell'
 import { RELATIONSHIPS, RELATIONSHIP_LABEL } from '@/pages/parents/relationship'
 import type { ParentChild, ParentRelationship } from '@/types'
-import { StudentLinkPicker } from './StudentLinkPicker'
+import { StudentSearchPicker } from '@/components/ui/entry/StudentSearchPicker'
 
 interface ParentChildrenFieldProps {
   value: ParentChild[]
@@ -75,7 +75,8 @@ export function ParentChildrenField({ value, onChange }: ParentChildrenFieldProp
         </ul>
       )}
 
-      <StudentLinkPicker
+      <StudentSearchPicker
+        label={t('linkChild')}
         excludeIds={value.map((c) => c.id)}
         onPick={(s) =>
           onChange([

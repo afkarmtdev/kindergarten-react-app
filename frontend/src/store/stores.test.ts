@@ -330,6 +330,15 @@ describe('feesStore', () => {
     expect(s.page).toBe(1)
   })
 
+  test('sorts by due date, newest first; setSort resets page to 1', () => {
+    useFeesStore.getState().reset()
+    expect(useFeesStore.getState()).toMatchObject({ sort: 'due_date', order: 'desc' })
+    useFeesStore.getState().setPage(4)
+    useFeesStore.getState().setSort('amount_owed', 'asc')
+    expect(useFeesStore.getState()).toMatchObject({ sort: 'amount_owed', order: 'asc', page: 1 })
+    useFeesStore.getState().reset()
+  })
+
   test('setPage preserves all filters', () => {
     useFeesStore.getState().setSearch('Ali')
     useFeesStore.getState().setStatusFilter('paid')

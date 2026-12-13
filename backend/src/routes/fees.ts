@@ -14,6 +14,7 @@ import { auditCreate, auditUpdate, auditDelete } from '../lib/audit'
 import { logger } from '../lib/logger'
 import { activeParent, type ParentLink } from '../lib/parentLinks'
 import { batchLabel, batchOn, loadEnrolmentSpans } from '../lib/enrolments'
+import { sortFields, listOrderings, bulkIdsSchema } from '../lib/listQuery'
 
 // Flatten nested classrooms + parent_students joins on a student sub-object
 function flattenStudentClass(
@@ -101,6 +102,17 @@ const listSchema = z.object({
   status: z.enum(['unpaid', 'partial', 'paid', 'waived', '']).optional(),
   month: z.string().optional(), // YYYY-MM
   class_id: z.preprocess((v) => (!v ? undefined : v), z.string().uuid().optional()),
+  ...sortFields([
+    'due_date',
+    'type',
+    'description',
+    'amount_owed',
+    'amount_paid',
+    'discount_amount',
+    'status',
+    'receipt_number',
+    'created_at',
+  ]),
 })
 
 // ═════════════════════════════════════════════════════════════════════════════
@@ -425,7 +437,7 @@ fees.post('/generate', zValidator('json', generateSchema), async (c) => {
 
 // GET /api/fees
 fees.get('/', zValidator('query', listSchema), async (c) => {
-  const { page, limit, search, status, month, class_id } = c.req.valid('query')
+  const { page, limit, search, status, month, class_id, sort, order } = c.req.valid('query')
 
   // Resolve student ID filter from search/class_id
   let studentIdFilter: string[] | null = null
@@ -450,9 +462,14 @@ fees.get('/', zValidator('query', listSchema), async (c) => {
       { count: 'exact' }
     )
     .is('deleted_at', null)
-    .order('due_date', { ascending: false })
-    .order('created_at', { ascending: false })
     .range(from, to)
+
+  for (const [column, options] of listOrderings(sort, order, [
+    ['due_date', { ascending: false }],
+    ['created_at', { ascending: false }],
+  ])) {
+    query = query.order(column, options)
+  }
 
   if (studentIdFilter) query = query.in('student_id', studentIdFilter)
   if (status) query = query.eq('status', status)
@@ -490,6 +507,25 @@ fees.post('/', zValidator('json', recordSchema), async (c) => {
   }
   const [created] = await withBatchOnDate([data as FeeRow])
   return c.json(created, 201)
+})
+
+// POST /api/fees/bulk-delete — soft delete up to 100 records; only unpaid ones go
+fees.post('/bulk-delete', zValidator('json', bulkIdsSchema), async (c) => {
+  const { ids } = sanitiseStrings(c.req.valid('json'))
+  const { data, error } = await supabase
+    .from('fee_records')
+    .update(auditDelete(c))
+    .in('id', ids)
+    // A record with money against it is kept, as in DELETE /:id
+    .eq('status', 'unpaid')
+    .is('deleted_at', null)
+    .select('id')
+
+  if (error) {
+    logger.error({ error: error.message }, 'Failed to bulk delete fee records')
+    return c.json({ error: 'Failed to delete fee records' }, 500)
+  }
+  return c.json({ updated: data?.length ?? 0 })
 })
 
 // GET /api/fees/class-sheet?class_name=...&month=YYYY-MM

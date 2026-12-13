@@ -49,13 +49,18 @@ Every admin listing uses one `DataTable`, and every add/edit form is a full page
 | `isRowSelectable(row)`           | Rows that cannot be ticked or bulk-acted on (a closed class, a paid fee)                  |
 | `toolbarActions`                 | Extra toolbar buttons before Columns (month picker, Print, Reorder)                       |
 | `showColumnsMenu`, `showDensity` | Hide those tools on a table too small to need them                                        |
+| `mobileActions(row)`             | Actions at the right of a phone row, where `rowActions` are not shown. Pass a `RowMenu`   |
 | `onRowClick(row)`                | Whole row opens the record; clicks on links, buttons and inputs in the row are left alone |
 | `rowClassName(row)`              | Dim or tint a row (hidden item, closed record)                                            |
 | `footer`                         | Totals or a note under the rows                                                           |
 | `paginated={false}`              | A list that is not paged (one class, one day): no pager                                   |
 | `limitOptions`                   | Rows-per-page choices for this table                                                      |
 
-`Column` also takes `headerCell` (custom head content), `align: 'center'`, `wrap` (long text wraps) and `width` (Tailwind width classes). Put a thumbnail, an inline status select or a toggle in `cell`. When a module needs something these do not cover, add a prop to `DataTable`; never fork the table.
+`Column` also takes `headerCell` (custom head content), `align: 'center'`, `wrap` (long text wraps) and `width` (Tailwind width classes). Put a thumbnail, an inline status select or a toggle in `cell`.
+
+**More actions than fit as icons, or any action on phones: `RowMenu`** (`data-table/RowMenu.tsx`, items `{ icon, label, to | onClick, danger }`). Build the items once and render them in both `rowActions` (after one or two icon buttons) and `mobileActions` (everything, Edit included); `FeeRowActions` with its `variant` prop is the pattern. The panel is portalled to the body and fixed to the viewport, and closes on scroll or resize.
+
+When a module needs something these do not cover, add a prop to `DataTable`; never fork the table.
 
 ---
 
@@ -70,12 +75,13 @@ Every admin listing uses one `DataTable`, and every add/edit form is a full page
 - **A form field that is a list** (a parent's children, line items): keep it in form state and send the difference on save, so Cancel and the discard guard cover it. `pages/parent-form/parentLinks.ts` is the pattern.
 - **A long chip beside the name on the phone row** cuts the name short. Put the chip on the second line (`ParentMobileRow`).
 - **Export** writes every column with a `csv` accessor, visible or not, for all rows matching the filters (or only the ticked rows on the page).
-- **Seeing it without a backend**: build a harness with the project's Vite CLI and a config in the scratchpad (`root` = frontend, `envDir` = scratchpad so `.env` is not loaded, `define` dummy Supabase vars, `resolve.dedupe` for react/router/query/sonner, IIFE output), mock `api.defaults.adapter`, and screenshot with headless Edge. Force the theme with `classList.toggle('dark', ...)` after `setState`, because the shared browser profile rehydrates the last theme. Run Edge one shot at a time and never give it `</dev/null` as stdin: it then exits without writing the PNG (seen 2026-12-13). Log the harness in by putting any `access_token` in `localStorage` and answering `/auth/me` and `/access/me` in the adapter, or `useCan` grants nothing and every action button is hidden.
+- **Seeing it without a backend**: build a harness with the project's Vite CLI and a config in the scratchpad (`root` = frontend, `envDir` = scratchpad so `.env` is not loaded, `define` dummy Supabase vars, `resolve.dedupe` for react/router/query/sonner, IIFE output), mock `api.defaults.adapter`, and screenshot with headless Edge. Force the theme with `classList.toggle('dark', ...)` after `setState`, because the shared browser profile rehydrates the last theme. Take one screenshot per shell command with one reused `--user-data-dir`, and retry when no PNG appears: Edge often exits without writing one when run twice in a command, right after a build, or on a profile's first launch (seen 2026-12-13). The capture resizes the window, which closes a `RowMenu`; to picture an open menu, have the harness swallow `resize` and `scroll` in a capture listener, and trust `elementFromPoint` over the picture. Log the harness in by putting any `access_token` in `localStorage` and answering `/auth/me` and `/access/me` in the adapter, or `useCan` grants nothing and every action button is hidden.
 
 ---
 
 ## Change log
 
+- 2026-12-13: Fees converted. New: `RowMenu` and the `mobileActions` prop (row actions on phones), totals in `footer`, a month input in `filters`, rows that cannot be ticked because money is against them. `StudentSearchPicker` moved to `components/ui/entry` for any form that picks a student. `PageHeader` actions wrap on phones (give the primary button `basis-full md:basis-auto`).
 - 2026-12-13: Parents converted: tabs on a derived state (portal access), children names from a nested select, entry page with a staged list of links.
 - 2026-12-13: Classes converted (second reference: year filter, rows that cannot be selected, a module action in the row). DataTable gained the customisation props above. User's call: every admin module moves to the data table.
 - 2026-11-15: Created with the Students pilot: shared DataTable, entry page shell, backend `listQuery` helpers.

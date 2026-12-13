@@ -23,8 +23,8 @@ Admins configure receipt number format via a segment builder UI (`pages/settings
 Front-office fee collection — records payments, generates receipts, tracks balances. Not a full accounting system.
 
 - Backend: `backend/src/routes/fees.ts` — CRUD for `fee_plans` + `fee_records`; `PUT /payment` (records payment + assigns receipt via `generateNextNumber`); `POST /generate` (bulk from plan); `GET /export` (CSV); `GET /summary` (dashboard card); `GET /statement/:studentId` (annual printable)
-- Frontend: `pages/fees/FeesPage.tsx` (table, 20/page) + `FeePlansPage.tsx` (card grid, 9/page) + `FeeStatementPage.tsx` (printable)
-- Modals: `FeeRecordModal` (add/edit), `GenerateFeesModal` (3-step: plan → target → confirm), `RecordPaymentModal` (balance + amount input), `ReceiptView` (window.print())
+- Frontend: `pages/fees/FeesPage.tsx` (shared DataTable, 20/page) + `pages/fee-form/FeeFormPage.tsx` (add/edit entry page) + `FeePlansPage.tsx` (card grid, 9/page) + `FeeStatementPage.tsx` (printable)
+- Modals: `GenerateFeesModal` (3-step: plan → target → confirm), `RecordPaymentModal` (balance + amount input), `ReceiptView` (window.print())
 - Dashboard: Fee summary card on DashboardPage via `GET /api/fees/summary?month=YYYY-MM` (total owed/paid/outstanding, overdue count)
 - DB: `fee_plans` + `fee_records` (see Database Schema); status derived in backend: waived→paid→partial→unpaid
 

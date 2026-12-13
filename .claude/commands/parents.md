@@ -8,17 +8,17 @@ One `parents` row is one adult. `parent_students` links an adult to a child with
 
 ## Files
 
-| Layer    | File                                                          | Role                                                                                           |
-| -------- | ------------------------------------------------------------- | ---------------------------------------------------------------------------------------------- |
-| Backend  | `backend/src/routes/parents.ts`                               | List (sort, portal filter), detail with children, CRUD, `/bulk-delete`, link, unlink, portal   |
-| Backend  | `backend/src/lib/parentLinks.ts`                              | `activeParent()`, `hasLiveStudent()` for nested `parent_students` selects                      |
-| Frontend | `frontend/src/pages/parents/`                                 | `ParentsPage` (DataTable), `useParentColumns`, `relationship.ts`, row actions, phone row       |
-| Frontend | `frontend/src/pages/parent-form/ParentFormPage.tsx`           | Entry page for `/admin/parents/new` and `/admin/parents/:id/edit`                              |
-| Frontend | `frontend/src/pages/parent-form/components/`                  | `ParentChildrenField` (list, relationship, unlink), `StudentLinkPicker`, `ParentPortalSection` |
-| Frontend | `frontend/src/pages/parent-form/parentLinks.ts`               | `diffChildLinks` (pure, tested): what a save has to link and unlink                            |
-| Frontend | `frontend/src/components/admin/GeneratePortalAccessModal.tsx` | Access code, PIN, revoke. Opened from the entry page and the student profile                   |
-| Frontend | `frontend/src/store/parentsStore.ts`                          | page, search, `portalFilter` ('' / yes / no), sort, order                                      |
-| API      | `parentsApi` in `lib/api.ts`                                  |                                                                                                |
+| Layer    | File                                                          | Role                                                                                                                                          |
+| -------- | ------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------- |
+| Backend  | `backend/src/routes/parents.ts`                               | List (sort, portal filter), detail with children, CRUD, `/bulk-delete`, link, unlink, portal                                                  |
+| Backend  | `backend/src/lib/parentLinks.ts`                              | `activeParent()`, `hasLiveStudent()` for nested `parent_students` selects                                                                     |
+| Frontend | `frontend/src/pages/parents/`                                 | `ParentsPage` (DataTable), `useParentColumns`, `relationship.ts`, row actions, phone row                                                      |
+| Frontend | `frontend/src/pages/parent-form/ParentFormPage.tsx`           | Entry page for `/admin/parents/new` and `/admin/parents/:id/edit`                                                                             |
+| Frontend | `frontend/src/pages/parent-form/components/`                  | `ParentChildrenField` (list, relationship, unlink), `ParentPortalSection`; the picker is the shared `components/ui/entry/StudentSearchPicker` |
+| Frontend | `frontend/src/pages/parent-form/parentLinks.ts`               | `diffChildLinks` (pure, tested): what a save has to link and unlink                                                                           |
+| Frontend | `frontend/src/components/admin/GeneratePortalAccessModal.tsx` | Access code, PIN, revoke. Opened from the entry page and the student profile                                                                  |
+| Frontend | `frontend/src/store/parentsStore.ts`                          | page, search, `portalFilter` ('' / yes / no), sort, order                                                                                     |
+| API      | `parentsApi` in `lib/api.ts`                                  |                                                                                                                                               |
 
 ---
 
@@ -43,7 +43,7 @@ One `parents` row is one adult. `parent_students` links an adult to a child with
 - `GET /:id` returns `children[]` with `relationship`, `status`, `class_name`, `class_year`; the list returns names only.
 - Nested `parent_students(...)` selects return soft-deleted links and students; always filter with `hasLiveStudent` or `activeParent`.
 - The access code is not in the CSV export on purpose; the Portal column exports yes or no.
-- `StudentLinkPicker` swallows Enter so a search does not submit the whole form.
+- `StudentSearchPicker` swallows Enter so a search does not submit the whole form.
 - A PUT that changes the email to one held by a deleted parent is refused (409). Create a parent with that email instead: it restores the old record.
 
 ---

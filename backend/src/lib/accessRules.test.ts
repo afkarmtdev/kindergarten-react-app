@@ -83,6 +83,7 @@ describe('resolveRequirement: actions that do not follow the method', () => {
     ['GET', `/students/${ID}/enrolments`, 'students', 'view'],
     ['POST', '/fees/generate', 'fees', 'create'],
     ['PUT', `/fees/${ID}/payment`, 'fees', 'edit'],
+    ['POST', '/fees/bulk-delete', 'fees', 'delete'],
     ['POST', `/parents/${ID}/access-code`, 'parents', 'edit'],
     ['PUT', `/parents/${ID}/portal-pin`, 'parents', 'edit'],
     ['DELETE', `/parents/${ID}/portal-access`, 'parents', 'edit'],

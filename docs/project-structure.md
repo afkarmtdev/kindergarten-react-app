@@ -118,10 +118,10 @@ kindergarten-app/
 │       │   │   └── components/
 │       │   │       └── ArtworkCard.tsx  # Pinned artwork card with pushpin + rotation
 │       │   ├── fees/
-│       │   │   ├── FeesPage.tsx    # Fee records table, 20/page, filters, payment/receipt/invoice modals
+│       │   │   ├── FeesPage.tsx    # Fee records DataTable: status tabs, month and class filters, month totals, payment/receipt/invoice modals
 │       │   │   ├── constants.ts    # STATUS_STYLES, TYPE_STYLES, typeLabel(), formatRM()
 │       │   │   └── components/
-│       │   │       ├── FeeTableRow.tsx         # Fee record row with pay/receipt/edit/delete actions
+│       │   │       ├── FeeRowActions.tsx       # Pay and Edit icons plus a RowMenu of documents and Delete; FeeMobileRow, FeeProofDialog, FeeReportsMenu sit beside it
 │       │   │       └── ClassCollectionSheet.tsx # Printable class fee collection sheet
 │       │   ├── settings/
 │       │   │   ├── SettingsPage.tsx   # /admin/settings — mini-nav orchestrator (NAV_SECTIONS config)
@@ -171,7 +171,7 @@ kindergarten-app/
 │       │   ├── attendanceStore.ts    # selectedDate, page, statusFilter, pendingChanges (includes notes)
 │       │   ├── galleryStore.ts       # page, search
 │       │   ├── announcementsStore.ts # page, search, categoryFilter
-│       │   ├── feesStore.ts          # page, search, statusFilter, monthFilter, classFilter
+│       │   ├── feesStore.ts          # page, search, statusFilter, monthFilter, classFilter, sort, order
 │       │   ├── feePlansStore.ts      # page, search
 │       │   ├── testimonialsStore.ts  # page, search
 │       │   ├── dailyReportsStore.ts  # selectedDate, classFilter, page, pendingChanges
@@ -196,7 +196,6 @@ kindergarten-app/
 │       │   │   ├── ClassModal.tsx         # Add/Edit classroom form — full validation, dark mode, i18n
 │       │   │   ├── GalleryModal.tsx       # Add/Edit gallery photo — file upload, caption, order, visibility
 │       │   │   ├── AnnouncementModal.tsx  # Add/Edit announcement — title, body, category, banner upload, pinned, expiry
-│       │   │   ├── FeeRecordModal.tsx     # Add/Edit fee record — student picker, type, amount, discount, due date
 │       │   │   ├── GenerateFeesModal.tsx  # 3-step: pick plan → pick target (class/all) → confirm bulk generate
 │       │   │   ├── RecordPaymentModal.tsx # Record payment — shows balance, amount input, assigns receipt number
 │       │   │   ├── ReceiptView.tsx        # Printable receipt — window.print() + @media print CSS

@@ -70,6 +70,9 @@ const SettingsPage = lazy(() =>
   import('@/pages/settings/SettingsPage').then((m) => ({ default: m.SettingsPage }))
 )
 const FeesPage = lazy(() => import('@/pages/fees/FeesPage').then((m) => ({ default: m.FeesPage })))
+const FeeFormPage = lazy(() =>
+  import('@/pages/fee-form/FeeFormPage').then((m) => ({ default: m.FeeFormPage }))
+)
 const FeePlansPage = lazy(() =>
   import('@/pages/FeePlansPage').then((m) => ({ default: m.FeePlansPage }))
 )
@@ -324,6 +327,14 @@ export default function App() {
                   element={adminPage(<AnnouncementsPage />, { module: 'announcements' })}
                 />
                 <Route path="fees" element={adminPage(<FeesPage />, { module: 'fees' })} />
+                <Route
+                  path="fees/new"
+                  element={adminPage(<FeeFormPage />, { module: 'fees', action: 'create' })}
+                />
+                <Route
+                  path="fees/:id/edit"
+                  element={adminPage(<FeeFormPage />, { module: 'fees', action: 'edit' })}
+                />
                 <Route
                   path="fees/statement/:studentId"
                   element={adminPage(<FeeStatementPage />, { module: 'fees' })}
