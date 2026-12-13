@@ -4,6 +4,7 @@ import { Plus, Trash2, GripVertical } from 'lucide-react'
 import { toast } from 'sonner'
 import { documentNumberingApi } from '@/lib/api'
 import { useT } from '@/hooks/useT'
+import { useCan } from '@/hooks/useAccess'
 import type { DocumentSegment } from '@/types'
 
 type SegmentType = 'constant' | 'year' | 'month' | 'serial'
@@ -42,6 +43,7 @@ function defaultSegments(): LocalSegment[] {
 
 export function DocumentNumberingSection({ documentType }: { documentType: string }) {
   const t = useT()
+  const canEdit = useCan('settings').edit
   const queryClient = useQueryClient()
 
   const [segments, setSegments] = useState<LocalSegment[]>([])
@@ -159,30 +161,36 @@ export function DocumentNumberingSection({ documentType }: { documentType: strin
       )}
 
       {/* Add segment */}
-      <div>
-        <button
-          onClick={addSegment}
-          disabled={lastIsSerial}
-          className="flex items-center gap-2 text-sm font-semibold text-kinder-orange hover:text-orange-600 transition-colors disabled:opacity-40 disabled:pointer-events-none"
-        >
-          <Plus size={16} />
-          {t('addSegment')}
-        </button>
-        {lastIsSerial && (
-          <p className="mt-1.5 text-xs text-gray-400 dark:text-gray-500">{t('serialMustBeLast')}</p>
-        )}
-      </div>
+      {canEdit && (
+        <div>
+          <button
+            onClick={addSegment}
+            disabled={lastIsSerial}
+            className="flex items-center gap-2 text-sm font-semibold text-kinder-orange hover:text-orange-600 transition-colors disabled:opacity-40 disabled:pointer-events-none"
+          >
+            <Plus size={16} />
+            {t('addSegment')}
+          </button>
+          {lastIsSerial && (
+            <p className="mt-1.5 text-xs text-gray-400 dark:text-gray-500">
+              {t('serialMustBeLast')}
+            </p>
+          )}
+        </div>
+      )}
 
       {/* Save */}
-      <div className="flex justify-end pt-2 border-t border-gray-200 dark:border-gray-800">
-        <button
-          onClick={handleSave}
-          disabled={!isDirty || mutation.isPending}
-          className="bg-kinder-orange text-white px-6 py-2.5 rounded-xl font-semibold text-sm disabled:opacity-40 hover:bg-orange-600 transition-colors"
-        >
-          {mutation.isPending ? t('saving2') : t('saveFormat')}
-        </button>
-      </div>
+      {canEdit && (
+        <div className="flex justify-end pt-2 border-t border-gray-200 dark:border-gray-800">
+          <button
+            onClick={handleSave}
+            disabled={!isDirty || mutation.isPending}
+            className="bg-kinder-orange text-white px-6 py-2.5 rounded-xl font-semibold text-sm disabled:opacity-40 hover:bg-orange-600 transition-colors"
+          >
+            {mutation.isPending ? t('saving2') : t('saveFormat')}
+          </button>
+        </div>
+      )}
 
       {/* Confirm format change dialog */}
       {showConfirm && (

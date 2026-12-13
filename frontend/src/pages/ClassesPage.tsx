@@ -12,6 +12,7 @@ import { GraduateClassModal } from '@/components/admin/GraduateClassModal'
 import { DeleteDialog } from '@/components/ui/DeleteDialog'
 import { useT } from '@/hooks/useT'
 import { usePageTitle } from '@/hooks/usePageTitle'
+import { useCan } from '@/hooks/useAccess'
 import type { ClassRoom } from '@/types'
 
 const LIMIT = 9
@@ -26,6 +27,7 @@ const CLASS_COLORS = [
 export function ClassesPage() {
   usePageTitle('Classes')
   const t = useT()
+  const can = useCan('classes')
   const queryClient = useQueryClient()
   const { page, search, statusFilter, setPage, setSearch, setStatusFilter } = useClassesStore()
 
@@ -114,13 +116,15 @@ export function ClassesPage() {
             {meta ? `${meta.total} ${t('classrooms')}` : t('loading')}
           </p>
         </div>
-        <button
-          onClick={openAdd}
-          className="flex items-center justify-center gap-2 bg-kinder-orange text-white px-5 py-2.5 rounded-xl font-semibold hover:bg-orange-600 transition-colors w-full md:w-auto"
-        >
-          <Plus size={18} />
-          {t('addClass')}
-        </button>
+        {can.create && (
+          <button
+            onClick={openAdd}
+            className="flex items-center justify-center gap-2 bg-kinder-orange text-white px-5 py-2.5 rounded-xl font-semibold hover:bg-orange-600 transition-colors w-full md:w-auto"
+          >
+            <Plus size={18} />
+            {t('addClass')}
+          </button>
+        )}
       </div>
 
       {/* Search + Status Filter */}
@@ -173,7 +177,7 @@ export function ClassesPage() {
                       <School className="text-white" size={22} />
                     </div>
                     <div className="flex gap-1.5">
-                      {cls.status === 'active' && (
+                      {can.edit && cls.status === 'active' && (
                         <button
                           onClick={() => setGraduatingClass(cls)}
                           className="p-1.5 text-gray-400 dark:text-gray-600 hover:text-kinder-purple dark:hover:text-kinder-purple transition-colors rounded-lg"
@@ -182,13 +186,15 @@ export function ClassesPage() {
                           <GraduationCap size={14} />
                         </button>
                       )}
-                      <button
-                        onClick={() => openEdit(cls)}
-                        className="p-1.5 text-gray-400 dark:text-gray-600 hover:text-kinder-blue dark:hover:text-kinder-blue transition-colors rounded-lg"
-                      >
-                        <Pencil size={14} />
-                      </button>
-                      {cls.status !== 'graduated' && (
+                      {can.edit && (
+                        <button
+                          onClick={() => openEdit(cls)}
+                          className="p-1.5 text-gray-400 dark:text-gray-600 hover:text-kinder-blue dark:hover:text-kinder-blue transition-colors rounded-lg"
+                        >
+                          <Pencil size={14} />
+                        </button>
+                      )}
+                      {can.delete && cls.status !== 'graduated' && (
                         <button
                           onClick={() => setDeletingClass(cls)}
                           className="p-1.5 text-gray-400 dark:text-gray-600 hover:text-red-500 transition-colors rounded-lg"

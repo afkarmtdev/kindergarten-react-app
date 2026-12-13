@@ -12,12 +12,15 @@ export function StudentInfoCard({
   stats,
   presentRate,
   totalAll,
+  showStats = true,
 }: {
   student: Student
   stats: Partial<Record<Status, number>>
   presentRate: number
   totalAll: number
   onEdit: () => void
+  /** The quick stats come from attendance; off when the role cannot view attendance */
+  showStats?: boolean
 }) {
   const t = useT()
   const [photoOpen, setPhotoOpen] = useState(false)
@@ -102,23 +105,28 @@ export function StudentInfoCard({
         </div>
 
         {/* Quick stats */}
-        <div className="grid grid-cols-2 sm:grid-cols-4 gap-3 mt-6 pt-6 border-t border-gray-200 dark:border-gray-800">
-          {[
-            {
-              label: t('totalRecorded'),
-              value: totalAll,
-              color: 'text-gray-700 dark:text-gray-200',
-            },
-            { label: t('presentRate'), value: `${presentRate}%`, color: 'text-kinder-green' },
-            { label: t('absent'), value: stats.absent ?? 0, color: 'text-red-500' },
-            { label: t('late'), value: stats.late ?? 0, color: 'text-yellow-500' },
-          ].map(({ label, value, color }) => (
-            <div key={label} className="bg-gray-50 dark:bg-gray-800/60 rounded-xl p-3 text-center">
-              <p className={`text-2xl font-extrabold ${color}`}>{value}</p>
-              <p className="text-xs text-gray-500 dark:text-gray-400 mt-0.5">{label}</p>
-            </div>
-          ))}
-        </div>
+        {showStats && (
+          <div className="grid grid-cols-2 sm:grid-cols-4 gap-3 mt-6 pt-6 border-t border-gray-200 dark:border-gray-800">
+            {[
+              {
+                label: t('totalRecorded'),
+                value: totalAll,
+                color: 'text-gray-700 dark:text-gray-200',
+              },
+              { label: t('presentRate'), value: `${presentRate}%`, color: 'text-kinder-green' },
+              { label: t('absent'), value: stats.absent ?? 0, color: 'text-red-500' },
+              { label: t('late'), value: stats.late ?? 0, color: 'text-yellow-500' },
+            ].map(({ label, value, color }) => (
+              <div
+                key={label}
+                className="bg-gray-50 dark:bg-gray-800/60 rounded-xl p-3 text-center"
+              >
+                <p className={`text-2xl font-extrabold ${color}`}>{value}</p>
+                <p className="text-xs text-gray-500 dark:text-gray-400 mt-0.5">{label}</p>
+              </div>
+            ))}
+          </div>
+        )}
       </div>
 
       {photoOpen &&

@@ -10,8 +10,10 @@ export function IncidentRow({
   onDelete,
 }: {
   incident: Incident
-  onEdit: () => void
-  onDelete: () => void
+  /** Omitted when the role may not edit incidents */
+  onEdit?: () => void
+  /** Omitted when the role may not delete incidents */
+  onDelete?: () => void
 }) {
   const [showDelete, setShowDelete] = useState(false)
 
@@ -82,20 +84,24 @@ export function IncidentRow({
         {/* Actions */}
         <td className="px-4 py-3">
           <div className="flex items-center gap-1 justify-end">
-            <button
-              onClick={onEdit}
-              title="Edit"
-              className="p-1.5 rounded-lg text-gray-400 hover:text-kinder-blue hover:bg-blue-50 dark:hover:bg-blue-950/30 transition-colors"
-            >
-              <Pencil size={14} />
-            </button>
-            <button
-              onClick={() => setShowDelete(true)}
-              title="Delete"
-              className="p-1.5 rounded-lg text-gray-400 hover:text-red-500 hover:bg-red-50 dark:hover:bg-red-950/30 transition-colors"
-            >
-              <Trash2 size={14} />
-            </button>
+            {onEdit && (
+              <button
+                onClick={onEdit}
+                title="Edit"
+                className="p-1.5 rounded-lg text-gray-400 hover:text-kinder-blue hover:bg-blue-50 dark:hover:bg-blue-950/30 transition-colors"
+              >
+                <Pencil size={14} />
+              </button>
+            )}
+            {onDelete && (
+              <button
+                onClick={() => setShowDelete(true)}
+                title="Delete"
+                className="p-1.5 rounded-lg text-gray-400 hover:text-red-500 hover:bg-red-50 dark:hover:bg-red-950/30 transition-colors"
+              >
+                <Trash2 size={14} />
+              </button>
+            )}
           </div>
         </td>
       </tr>
@@ -103,8 +109,8 @@ export function IncidentRow({
         show={showDelete}
         itemName={`incident for ${incident.students?.full_name ?? 'student'} on ${incident.incident_date}`}
         onConfirm={() => {
-          onDelete()
           setShowDelete(false)
+          onDelete?.()
         }}
         onCancel={() => setShowDelete(false)}
       />

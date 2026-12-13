@@ -7,6 +7,7 @@ import { careersApi } from '@/lib/api'
 import { useJobApplicationsStore } from '@/store/jobApplicationsStore'
 import { useT } from '@/hooks/useT'
 import { usePageTitle } from '@/hooks/usePageTitle'
+import { useCan } from '@/hooks/useAccess'
 import { useSignedUrl } from '@/hooks/useSignedUrl'
 import { SearchBar } from '@/components/ui/SearchBar'
 import { Pagination } from '@/components/ui/Pagination'
@@ -29,6 +30,7 @@ const APP_STATUSES = ['new', 'reviewed', 'interviewed', 'hired', 'rejected'] as 
 export function JobApplicationsPage() {
   const t = useT()
   usePageTitle('Applications')
+  const can = useCan('careers')
   const queryClient = useQueryClient()
   const [searchParams] = useSearchParams()
 
@@ -227,9 +229,13 @@ export function JobApplicationsPage() {
                   <ApplicationRow
                     key={app.id}
                     application={app}
-                    onStatusChange={(status) => statusMutation.mutate({ id: app.id, status })}
+                    onStatusChange={
+                      can.edit
+                        ? (status) => statusMutation.mutate({ id: app.id, status })
+                        : undefined
+                    }
                     onView={() => setDetailApp(app)}
-                    onDelete={() => setDeletingApp(app)}
+                    onDelete={can.delete ? () => setDeletingApp(app) : undefined}
                   />
                 ))
               )}
@@ -276,9 +282,11 @@ function ApplicationRow({
   onDelete,
 }: {
   application: JobApplication
-  onStatusChange: (status: string) => void
+  /** Omitted when the role cannot edit careers: the status shows as a plain chip */
+  onStatusChange?: (status: string) => void
   onView: () => void
-  onDelete: () => void
+  /** Omitted when the role cannot delete careers */
+  onDelete?: () => void
 }) {
   const t = useT()
   const [dropdownOpen, setDropdownOpen] = useState(false)
@@ -310,15 +318,23 @@ function ApplicationRow({
         {application.posting_title || '--'}
       </td>
       <td className="px-4 py-3">
-        <button
-          ref={btnRef}
-          onClick={openDropdown}
-          className={`inline-flex items-center gap-1 text-xs font-semibold px-2.5 py-1 rounded-full transition-colors ${APP_STATUS_STYLES[currentStatus] ?? APP_STATUS_STYLES.new}`}
-        >
-          {t(`app_${currentStatus}` as keyof typeof t)}
-          <ChevronDown size={10} />
-        </button>
-        {dropdownOpen && (
+        {!onStatusChange ? (
+          <span
+            className={`inline-flex items-center text-xs font-semibold px-2.5 py-1 rounded-full ${APP_STATUS_STYLES[currentStatus] ?? APP_STATUS_STYLES.new}`}
+          >
+            {t(`app_${currentStatus}` as keyof typeof t)}
+          </span>
+        ) : (
+          <button
+            ref={btnRef}
+            onClick={openDropdown}
+            className={`inline-flex items-center gap-1 text-xs font-semibold px-2.5 py-1 rounded-full transition-colors ${APP_STATUS_STYLES[currentStatus] ?? APP_STATUS_STYLES.new}`}
+          >
+            {t(`app_${currentStatus}` as keyof typeof t)}
+            <ChevronDown size={10} />
+          </button>
+        )}
+        {onStatusChange && dropdownOpen && (
           <>
             <div className="fixed inset-0 z-30" onClick={() => setDropdownOpen(false)} />
             <div
@@ -375,13 +391,15 @@ function ApplicationRow({
           >
             <Mail size={14} />
           </a>
-          <button
-            onClick={onDelete}
-            className="p-1.5 rounded-lg text-gray-400 hover:text-red-500 hover:bg-red-50 dark:hover:bg-red-900/20 transition-all"
-            title="Delete"
-          >
-            <Trash2 size={14} />
-          </button>
+          {onDelete && (
+            <button
+              onClick={onDelete}
+              className="p-1.5 rounded-lg text-gray-400 hover:text-red-500 hover:bg-red-50 dark:hover:bg-red-900/20 transition-all"
+              title="Delete"
+            >
+              <Trash2 size={14} />
+            </button>
+          )}
         </div>
       </td>
     </tr>

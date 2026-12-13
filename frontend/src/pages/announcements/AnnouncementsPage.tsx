@@ -10,6 +10,7 @@ import { SearchBar } from '@/components/ui/SearchBar'
 import { AnnouncementCardSkeleton, EmptyState } from '@/components/ui/Skeletons'
 import { useT } from '@/hooks/useT'
 import { usePageTitle } from '@/hooks/usePageTitle'
+import { useCan } from '@/hooks/useAccess'
 import { AnnouncementCard } from './components/AnnouncementCard'
 import type { Announcement } from '@/types'
 
@@ -18,6 +19,7 @@ const LIMIT = 9
 export function AnnouncementsPage() {
   usePageTitle('Announcements')
   const t = useT()
+  const can = useCan('announcements')
   const queryClient = useQueryClient()
   const { page, search, categoryFilter, setPage, setSearch, setCategoryFilter } =
     useAnnouncementsStore()
@@ -118,13 +120,15 @@ export function AnnouncementsPage() {
           )}
         </div>
 
-        <button
-          onClick={openAdd}
-          className="flex items-center justify-center gap-2 bg-kinder-orange text-white px-5 py-2.5 rounded-xl font-semibold hover:bg-orange-600 transition-colors w-full md:w-auto"
-        >
-          <Plus size={18} />
-          {t('addAnnouncement')}
-        </button>
+        {can.create && (
+          <button
+            onClick={openAdd}
+            className="flex items-center justify-center gap-2 bg-kinder-orange text-white px-5 py-2.5 rounded-xl font-semibold hover:bg-orange-600 transition-colors w-full md:w-auto"
+          >
+            <Plus size={18} />
+            {t('addAnnouncement')}
+          </button>
+        )}
       </div>
 
       {/* Filters */}
@@ -159,7 +163,7 @@ export function AnnouncementsPage() {
           <EmptyState
             icon={Megaphone}
             title={t('noAnnouncementsFound')}
-            subtitle={t('addFirstAnnouncement')}
+            subtitle={can.create ? t('addFirstAnnouncement') : undefined}
           />
         ) : (
           <div className="grid md:grid-cols-2 lg:grid-cols-3 gap-5">
@@ -167,8 +171,8 @@ export function AnnouncementsPage() {
               <AnnouncementCard
                 key={a.id}
                 announcement={a}
-                onEdit={openEdit}
-                onDelete={(id) => deleteMutation.mutate(id)}
+                onEdit={can.edit ? openEdit : undefined}
+                onDelete={can.delete ? (id) => deleteMutation.mutate(id) : undefined}
               />
             ))}
           </div>

@@ -10,8 +10,10 @@ export function TestimonialCard({
   onDelete,
 }: {
   testimonial: Testimonial
-  onEdit: (t: Testimonial) => void
-  onDelete: (id: string) => void
+  /** Omitted when the role cannot edit testimonials */
+  onEdit?: (t: Testimonial) => void
+  /** Omitted when the role cannot delete testimonials */
+  onDelete?: (id: string) => void
 }) {
   const t = useT()
   const [showDelete, setShowDelete] = useState(false)
@@ -70,27 +72,31 @@ export function TestimonialCard({
         </span>
 
         <div className="flex gap-1">
-          <button
-            onClick={() => onEdit(t_)}
-            className="p-1.5 rounded-lg text-gray-400 hover:text-kinder-blue hover:bg-kinder-blue/10 transition-all"
-            title="Edit"
-          >
-            <Pencil size={14} />
-          </button>
-          <button
-            onClick={() => setShowDelete(true)}
-            className="p-1.5 rounded-lg text-gray-400 hover:text-red-500 hover:bg-red-50 dark:hover:bg-red-900/20 transition-all"
-            title="Delete"
-          >
-            <Trash2 size={14} />
-          </button>
+          {onEdit && (
+            <button
+              onClick={() => onEdit(t_)}
+              className="p-1.5 rounded-lg text-gray-400 hover:text-kinder-blue hover:bg-kinder-blue/10 transition-all"
+              title="Edit"
+            >
+              <Pencil size={14} />
+            </button>
+          )}
+          {onDelete && (
+            <button
+              onClick={() => setShowDelete(true)}
+              className="p-1.5 rounded-lg text-gray-400 hover:text-red-500 hover:bg-red-50 dark:hover:bg-red-900/20 transition-all"
+              title="Delete"
+            >
+              <Trash2 size={14} />
+            </button>
+          )}
         </div>
       </div>
       <DeleteDialog
         show={showDelete}
         itemName={t_.parent_name}
         onConfirm={() => {
-          onDelete(t_.id)
+          onDelete?.(t_.id)
           setShowDelete(false)
         }}
         onCancel={() => setShowDelete(false)}

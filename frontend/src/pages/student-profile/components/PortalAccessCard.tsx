@@ -8,7 +8,8 @@ export function PortalAccessCard({
   onManage,
 }: {
   linkedParent: Parent | null
-  onManage: () => void
+  /** Omitted when the role may not change parent accounts */
+  onManage?: () => void
 }) {
   const t = useT()
   const [copied, setCopied] = useState(false)
@@ -65,7 +66,7 @@ export function PortalAccessCard({
                 ? t('pinNotSet')
                 : t('portalAccessInactive')}
           </span>
-          {linkedParent && (
+          {linkedParent && onManage && (
             <button
               onClick={onManage}
               className="shrink-0 border border-gray-200 dark:border-gray-700 text-gray-600 dark:text-gray-300 px-3 py-1.5 rounded-xl text-xs font-semibold hover:border-kinder-orange hover:text-kinder-orange transition-all"

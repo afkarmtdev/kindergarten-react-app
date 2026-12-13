@@ -3,6 +3,7 @@ import { useQuery } from '@tanstack/react-query'
 import { HeartPulse, Pencil, Plus, Stethoscope } from 'lucide-react'
 import { medicalProfilesApi } from '@/lib/api'
 import { useT } from '@/hooks/useT'
+import { useCan } from '@/hooks/useAccess'
 import { MedicalProfileModal } from '@/components/admin/MedicalProfileModal'
 import type { StudentMedical } from '@/types'
 
@@ -12,15 +13,18 @@ interface Props {
 
 export function MedicalProfileCard({ studentId }: Props) {
   const t = useT()
+  const can = useCan('medical')
   const [modalOpen, setModalOpen] = useState(false)
 
   const { data, isLoading } = useQuery({
     queryKey: ['medical-profile', studentId],
     queryFn: () => medicalProfilesApi.get(studentId),
-    enabled: !!studentId,
+    enabled: !!studentId && can.view,
   })
 
   const profile: StudentMedical | null = data?.data ?? null
+
+  if (!can.view) return null
 
   if (isLoading) {
     return (
@@ -51,22 +55,24 @@ export function MedicalProfileCard({ studentId }: Props) {
             </div>
             <p className="text-sm font-bold text-gray-900 dark:text-white">{t('medicalProfile')}</p>
           </div>
-          <button
-            onClick={() => setModalOpen(true)}
-            className="flex items-center gap-1.5 border border-gray-200 dark:border-gray-700 text-gray-600 dark:text-gray-300 px-3 py-1.5 rounded-xl text-xs font-semibold hover:border-kinder-orange hover:text-kinder-orange dark:hover:text-kinder-orange transition-all"
-          >
-            {profile ? (
-              <>
-                <Pencil size={12} />
-                Edit
-              </>
-            ) : (
-              <>
-                <Plus size={12} />
-                {t('addMedicalInfo')}
-              </>
-            )}
-          </button>
+          {can.edit && (
+            <button
+              onClick={() => setModalOpen(true)}
+              className="flex items-center gap-1.5 border border-gray-200 dark:border-gray-700 text-gray-600 dark:text-gray-300 px-3 py-1.5 rounded-xl text-xs font-semibold hover:border-kinder-orange hover:text-kinder-orange dark:hover:text-kinder-orange transition-all"
+            >
+              {profile ? (
+                <>
+                  <Pencil size={12} />
+                  Edit
+                </>
+              ) : (
+                <>
+                  <Plus size={12} />
+                  {t('addMedicalInfo')}
+                </>
+              )}
+            </button>
+          )}
         </div>
 
         {/* Body */}
@@ -78,12 +84,14 @@ export function MedicalProfileCard({ studentId }: Props) {
                 strokeWidth={1.5}
               />
               <p className="text-sm text-gray-400 dark:text-gray-500">{t('noMedicalProfile')}</p>
-              <button
-                onClick={() => setModalOpen(true)}
-                className="mt-3 text-xs font-semibold text-kinder-orange hover:opacity-80 transition-opacity"
-              >
-                {t('addMedicalInfo')}
-              </button>
+              {can.edit && (
+                <button
+                  onClick={() => setModalOpen(true)}
+                  className="mt-3 text-xs font-semibold text-kinder-orange hover:opacity-80 transition-opacity"
+                >
+                  {t('addMedicalInfo')}
+                </button>
+              )}
             </div>
           ) : (
             <div className="space-y-4">
@@ -261,12 +269,14 @@ export function MedicalProfileCard({ studentId }: Props) {
         </div>
       </div>
 
-      <MedicalProfileModal
-        show={modalOpen}
-        studentId={studentId}
-        profile={profile}
-        onClose={() => setModalOpen(false)}
-      />
+      {can.edit && (
+        <MedicalProfileModal
+          show={modalOpen}
+          studentId={studentId}
+          profile={profile}
+          onClose={() => setModalOpen(false)}
+        />
+      )}
     </>
   )
 }

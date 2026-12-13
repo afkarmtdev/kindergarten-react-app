@@ -9,6 +9,7 @@ import { ageInYears } from '@/lib/utils'
 import { useT } from '@/hooks/useT'
 import { usePageTitle } from '@/hooks/usePageTitle'
 import { useDiscardGuard } from '@/hooks/useDiscardGuard'
+import { useCan } from '@/hooks/useAccess'
 import { DiscardDialog } from '@/components/ui/DiscardDialog'
 import { DeleteDialog } from '@/components/ui/DeleteDialog'
 import { EmptyState } from '@/components/ui/Skeletons'
@@ -65,6 +66,7 @@ export function StudentFormPage() {
   const isEdit = Boolean(id)
   usePageTitle(isEdit ? 'Edit Student' : 'New Student')
   const t = useT()
+  const can = useCan('students')
   const navigate = useNavigate()
   const location = useLocation()
   const queryClient = useQueryClient()
@@ -260,7 +262,7 @@ export function StudentFormPage() {
                   : []
               }
             />
-            {isEdit && (
+            {isEdit && can.delete && (
               <button
                 type="button"
                 onClick={() => setShowDelete(true)}

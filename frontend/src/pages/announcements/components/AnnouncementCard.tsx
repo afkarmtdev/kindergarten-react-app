@@ -11,8 +11,10 @@ export function AnnouncementCard({
   onDelete,
 }: {
   announcement: Announcement
-  onEdit: (a: Announcement) => void
-  onDelete: (id: string) => void
+  /** Omitted when the role cannot edit announcements */
+  onEdit?: (a: Announcement) => void
+  /** Omitted when the role cannot delete announcements */
+  onDelete?: (id: string) => void
 }) {
   const t = useT()
   const [showDelete, setShowDelete] = useState(false)
@@ -89,20 +91,24 @@ export function AnnouncementCard({
           )}
 
           <div className="flex gap-1">
-            <button
-              onClick={() => onEdit(a)}
-              className="p-1.5 rounded-lg text-gray-400 hover:text-kinder-blue hover:bg-kinder-blue/10 transition-all"
-              title="Edit"
-            >
-              <Pencil size={14} />
-            </button>
-            <button
-              onClick={() => setShowDelete(true)}
-              className="p-1.5 rounded-lg text-gray-400 hover:text-red-500 hover:bg-red-50 dark:hover:bg-red-900/20 transition-all"
-              title="Delete"
-            >
-              <Trash2 size={14} />
-            </button>
+            {onEdit && (
+              <button
+                onClick={() => onEdit(a)}
+                className="p-1.5 rounded-lg text-gray-400 hover:text-kinder-blue hover:bg-kinder-blue/10 transition-all"
+                title="Edit"
+              >
+                <Pencil size={14} />
+              </button>
+            )}
+            {onDelete && (
+              <button
+                onClick={() => setShowDelete(true)}
+                className="p-1.5 rounded-lg text-gray-400 hover:text-red-500 hover:bg-red-50 dark:hover:bg-red-900/20 transition-all"
+                title="Delete"
+              >
+                <Trash2 size={14} />
+              </button>
+            )}
           </div>
         </div>
       </div>
@@ -110,7 +116,7 @@ export function AnnouncementCard({
         show={showDelete}
         itemName={a.title}
         onConfirm={() => {
-          onDelete(a.id)
+          onDelete?.(a.id)
           setShowDelete(false)
         }}
         onCancel={() => setShowDelete(false)}

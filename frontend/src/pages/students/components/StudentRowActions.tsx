@@ -6,10 +6,12 @@ import type { Student } from '@/types'
 
 interface StudentRowActionsProps {
   student: Student
-  onDelete: (student: Student) => void
+  /** Omitted when the role may not delete students */
+  onDelete?: (student: Student) => void
+  canEdit: boolean
 }
 
-export function StudentRowActions({ student, onDelete }: StudentRowActionsProps) {
+export function StudentRowActions({ student, onDelete, canEdit }: StudentRowActionsProps) {
   const t = useT()
   return (
     <>
@@ -21,23 +23,27 @@ export function StudentRowActions({ student, onDelete }: StudentRowActionsProps)
       >
         <Eye size={16} />
       </Link>
-      <Link
-        to={`/admin/students/${student.id}/edit`}
-        title={t('tableEdit')}
-        aria-label={t('tableEdit')}
-        className={rowActionButton}
-      >
-        <Pencil size={16} />
-      </Link>
-      <button
-        type="button"
-        onClick={() => onDelete(student)}
-        title={t('tableDelete')}
-        aria-label={t('tableDelete')}
-        className={rowDeleteButton}
-      >
-        <Trash2 size={16} />
-      </button>
+      {canEdit && (
+        <Link
+          to={`/admin/students/${student.id}/edit`}
+          title={t('tableEdit')}
+          aria-label={t('tableEdit')}
+          className={rowActionButton}
+        >
+          <Pencil size={16} />
+        </Link>
+      )}
+      {onDelete && (
+        <button
+          type="button"
+          onClick={() => onDelete(student)}
+          title={t('tableDelete')}
+          aria-label={t('tableDelete')}
+          className={rowDeleteButton}
+        >
+          <Trash2 size={16} />
+        </button>
+      )}
     </>
   )
 }

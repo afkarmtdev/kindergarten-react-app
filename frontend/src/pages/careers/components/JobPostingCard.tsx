@@ -20,8 +20,10 @@ const STATUS_STYLES: Record<string, string> = {
 
 interface Props {
   posting: JobPosting
-  onEdit: () => void
-  onDelete: () => void
+  /** Omitted when the role cannot edit careers */
+  onEdit?: () => void
+  /** Omitted when the role cannot delete careers */
+  onDelete?: () => void
 }
 
 export function JobPostingCard({ posting, onEdit, onDelete }: Props) {
@@ -91,27 +93,31 @@ export function JobPostingCard({ posting, onEdit, onDelete }: Props) {
         </Link>
 
         <div className="flex gap-1">
-          <button
-            onClick={onEdit}
-            className="p-1.5 rounded-lg text-gray-400 hover:text-kinder-blue hover:bg-kinder-blue/10 transition-all"
-            title="Edit"
-          >
-            <Pencil size={14} />
-          </button>
-          <button
-            onClick={() => setShowDelete(true)}
-            className="p-1.5 rounded-lg text-gray-400 hover:text-red-500 hover:bg-red-50 dark:hover:bg-red-900/20 transition-all"
-            title="Delete"
-          >
-            <Trash2 size={14} />
-          </button>
+          {onEdit && (
+            <button
+              onClick={onEdit}
+              className="p-1.5 rounded-lg text-gray-400 hover:text-kinder-blue hover:bg-kinder-blue/10 transition-all"
+              title="Edit"
+            >
+              <Pencil size={14} />
+            </button>
+          )}
+          {onDelete && (
+            <button
+              onClick={() => setShowDelete(true)}
+              className="p-1.5 rounded-lg text-gray-400 hover:text-red-500 hover:bg-red-50 dark:hover:bg-red-900/20 transition-all"
+              title="Delete"
+            >
+              <Trash2 size={14} />
+            </button>
+          )}
         </div>
       </div>
       <DeleteDialog
         show={showDelete}
         itemName={posting.title}
         onConfirm={() => {
-          onDelete()
+          onDelete?.()
           setShowDelete(false)
         }}
         onCancel={() => setShowDelete(false)}

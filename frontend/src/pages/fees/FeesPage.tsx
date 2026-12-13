@@ -7,6 +7,7 @@ import { feesApi, classesApi } from '@/lib/api'
 import { useFeesStore } from '@/store/feesStore'
 import { useT } from '@/hooks/useT'
 import { usePageTitle } from '@/hooks/usePageTitle'
+import { useCan } from '@/hooks/useAccess'
 import { SearchBar } from '@/components/ui/SearchBar'
 import { Pagination } from '@/components/ui/Pagination'
 import { TableRowSkeleton } from '@/components/ui/Skeletons'
@@ -26,6 +27,7 @@ const LIMIT = 20
 export function FeesPage() {
   usePageTitle('Fees')
   const t = useT()
+  const can = useCan('fees')
   const queryClient = useQueryClient()
   const {
     page,
@@ -193,20 +195,24 @@ export function FeesPage() {
             <Download size={15} />
             {t('exportCsv')}
           </button>
-          <button
-            onClick={() => setGenerateModal(true)}
-            className="flex items-center justify-center gap-1.5 px-4 py-2.5 rounded-xl bg-kinder-blue text-white text-sm font-semibold hover:opacity-90 transition-opacity"
-          >
-            <Zap size={15} />
-            {t('generateFees')}
-          </button>
-          <button
-            onClick={() => setAddModal(true)}
-            className="flex items-center justify-center gap-1.5 px-4 py-2.5 rounded-xl bg-kinder-orange text-white text-sm font-semibold hover:bg-orange-600 transition-colors col-span-2 md:col-span-1"
-          >
-            <Plus size={15} />
-            {t('addFeeRecord')}
-          </button>
+          {can.create && (
+            <button
+              onClick={() => setGenerateModal(true)}
+              className="flex items-center justify-center gap-1.5 px-4 py-2.5 rounded-xl bg-kinder-blue text-white text-sm font-semibold hover:opacity-90 transition-opacity"
+            >
+              <Zap size={15} />
+              {t('generateFees')}
+            </button>
+          )}
+          {can.create && (
+            <button
+              onClick={() => setAddModal(true)}
+              className="flex items-center justify-center gap-1.5 px-4 py-2.5 rounded-xl bg-kinder-orange text-white text-sm font-semibold hover:bg-orange-600 transition-colors col-span-2 md:col-span-1"
+            >
+              <Plus size={15} />
+              {t('addFeeRecord')}
+            </button>
+          )}
         </div>
       </div>
 
@@ -283,7 +289,7 @@ export function FeesPage() {
               ) : records.length === 0 ? (
                 <tr>
                   <td colSpan={8} className="py-16 text-center text-gray-400 dark:text-gray-600">
-                    {search || statusFilter ? t('noFeesFound') : t('addFirstFee')}
+                    {search || statusFilter || !can.create ? t('noFeesFound') : t('addFirstFee')}
                   </td>
                 </tr>
               ) : (
@@ -291,12 +297,12 @@ export function FeesPage() {
                   <FeeTableRow
                     key={record.id}
                     record={record}
-                    onPay={setPaymentRecord}
+                    onPay={can.edit ? setPaymentRecord : undefined}
                     onPrintReceipt={(r) =>
                       setReceiptData({ record: r, amount: Number(r.amount_paid) })
                     }
-                    onEdit={setEditRecord}
-                    onDelete={(id) => deleteMutation.mutate(id)}
+                    onEdit={can.edit ? setEditRecord : undefined}
+                    onDelete={can.delete ? (id) => deleteMutation.mutate(id) : undefined}
                     onPrintInvoice={setInvoiceRecord}
                     onPrintOverdue={setOverdueRecord}
                     onPrintEnrollment={setEnrollmentRecord}

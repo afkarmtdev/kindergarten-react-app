@@ -2,6 +2,7 @@ import { useState } from 'react'
 import { ChevronLeft, ChevronRight } from 'lucide-react'
 import { usePageTitle } from '@/hooks/usePageTitle'
 import { useT } from '@/hooks/useT'
+import { useCan } from '@/hooks/useAccess'
 import type { TranslationKey } from '@/lib/translations'
 import { SchoolInfoSection } from './components/SchoolInfoSection'
 import { DocumentNumberingSection } from './components/DocumentNumberingSection'
@@ -12,19 +13,24 @@ import { WebsiteStatsSection } from './components/WebsiteStatsSection'
 import { WebsiteProgrammesSection } from './components/WebsiteProgrammesSection'
 import { WebsiteTeamSection } from './components/WebsiteTeamSection'
 import { WebsiteRegistrationSection } from './components/WebsiteRegistrationSection'
+import { SettingsReadOnly } from './components/SettingsReadOnly'
 
 type NavSection = {
   labelKey: TranslationKey
+  /** School settings need the settings grant; Appearance is each person's own and always shows */
+  school: boolean
   items: { key: string; labelKey: TranslationKey }[]
 }
 
 const NAV_SECTIONS: NavSection[] = [
   {
     labelKey: 'settingsSchoolInfo',
+    school: true,
     items: [{ key: 'school-info', labelKey: 'settingsNavSchoolInfo' }],
   },
   {
     labelKey: 'settingsWebsite',
+    school: true,
     items: [
       { key: 'website-hero', labelKey: 'settingsNavHero' },
       { key: 'website-story', labelKey: 'settingsNavStory' },
@@ -36,10 +42,12 @@ const NAV_SECTIONS: NavSection[] = [
   },
   {
     labelKey: 'settingsDocumentNumbering',
+    school: true,
     items: [{ key: 'receipt', labelKey: 'settingsNavReceipt' }],
   },
   {
     labelKey: 'settingsAppearance',
+    school: false,
     items: [{ key: 'theme', labelKey: 'settingsNavTheme' }],
   },
 ]
@@ -62,6 +70,18 @@ export function SettingsPage() {
   const t = useT()
   const [activeKey, setActiveKey] = useState<string>('school-info')
   const [mobileSection, setMobileSection] = useState<string | null>(null)
+  const can = useCan('settings')
+
+  const sections = NAV_SECTIONS.filter((s) => can.view || !s.school)
+  const allowed = (key: string) => sections.some((s) => s.items.some((i) => i.key === key))
+  // A role without settings view (or before access loads) lands on Appearance
+  const currentKey = allowed(activeKey) ? activeKey : 'theme'
+
+  const renderSection = (key: string) => {
+    if (!allowed(key)) return null
+    if (key === 'theme') return renderContent(key)
+    return <SettingsReadOnly readOnly={!can.edit}>{renderContent(key)}</SettingsReadOnly>
+  }
 
   return (
     <div className="p-4 md:p-8 max-w-5xl">
@@ -73,7 +93,7 @@ export function SettingsPage() {
       <div className="lg:hidden">
         {mobileSection === null ? (
           <div className="rounded-3xl border-2 border-gray-200 dark:border-gray-800 overflow-hidden shadow-sm">
-            {NAV_SECTIONS.map((section, sectionIdx) => (
+            {sections.map((section, sectionIdx) => (
               <div
                 key={section.labelKey}
                 className={sectionIdx > 0 ? 'border-t border-gray-200 dark:border-gray-800' : ''}
@@ -107,7 +127,7 @@ export function SettingsPage() {
               <ChevronLeft className="w-4 h-4" />
               {t('settingsPage')}
             </button>
-            {renderContent(mobileSection)}
+            {renderSection(mobileSection)}
           </div>
         )}
       </div>
@@ -116,7 +136,7 @@ export function SettingsPage() {
       <div className="hidden lg:flex gap-6">
         <nav className="w-52 flex-shrink-0">
           <div className="flex flex-col gap-4">
-            {NAV_SECTIONS.map((section) => (
+            {sections.map((section) => (
               <div key={section.labelKey}>
                 <p className="text-[10px] font-semibold uppercase tracking-widest text-gray-400 dark:text-gray-500 px-3 mb-1">
                   {t(section.labelKey)}
@@ -128,7 +148,7 @@ export function SettingsPage() {
                       type="button"
                       onClick={() => setActiveKey(item.key)}
                       className={`text-left px-3 py-2 rounded-lg text-sm font-semibold transition-colors ${
-                        activeKey === item.key
+                        currentKey === item.key
                           ? 'bg-kinder-orange text-white shadow-sm'
                           : 'text-gray-600 dark:text-gray-400 hover:bg-orange-50 dark:hover:bg-orange-950/20 hover:text-kinder-orange'
                       }`}
@@ -142,7 +162,7 @@ export function SettingsPage() {
           </div>
         </nav>
 
-        <div className="flex-1 min-w-0">{renderContent(activeKey)}</div>
+        <div className="flex-1 min-w-0">{renderSection(currentKey)}</div>
       </div>
     </div>
   )

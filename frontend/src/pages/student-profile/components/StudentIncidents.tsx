@@ -5,6 +5,7 @@ import { Link } from 'react-router-dom'
 import { toast } from 'sonner'
 import { incidentsApi } from '@/lib/api'
 import { useT } from '@/hooks/useT'
+import { useCan } from '@/hooks/useAccess'
 import { IncidentModal } from '@/components/admin/IncidentModal'
 import { DeleteDialog } from '@/components/ui/DeleteDialog'
 import type { Incident, IncidentSeverity, IncidentType } from '@/types'
@@ -29,6 +30,7 @@ const TYPE_LABEL: Record<IncidentType, string> = {
 
 export function StudentIncidents({ studentId }: Props) {
   const t = useT()
+  const can = useCan('incidents')
   const queryClient = useQueryClient()
   const [modalOpen, setModalOpen] = useState(false)
   const [editingIncident, setEditingIncident] = useState<Incident | null>(null)
@@ -37,7 +39,7 @@ export function StudentIncidents({ studentId }: Props) {
   const { data, isLoading } = useQuery({
     queryKey: ['incidents-student', studentId],
     queryFn: () => incidentsApi.getByStudent(studentId, { limit: 5 }),
-    enabled: !!studentId,
+    enabled: !!studentId && can.view,
   })
 
   const incidents: Incident[] = data?.data ?? []
@@ -89,6 +91,8 @@ export function StudentIncidents({ studentId }: Props) {
     setEditingIncident(null)
   }
 
+  if (!can.view) return null
+
   if (isLoading) {
     return (
       <div className="bg-white dark:bg-gray-900 rounded-2xl shadow-sm border border-gray-200 dark:border-gray-800 mt-6 animate-pulse">
@@ -124,13 +128,15 @@ export function StudentIncidents({ studentId }: Props) {
               <span className="text-xs font-bold text-gray-400 dark:text-gray-500">({total})</span>
             )}
           </div>
-          <button
-            onClick={openNew}
-            className="flex items-center gap-1.5 bg-red-500 text-white text-xs px-3 py-1.5 rounded-lg font-semibold hover:opacity-90 transition-opacity"
-          >
-            <Plus className="w-3.5 h-3.5" />
-            {t('newIncidentReport')}
-          </button>
+          {can.create && (
+            <button
+              onClick={openNew}
+              className="flex items-center gap-1.5 bg-red-500 text-white text-xs px-3 py-1.5 rounded-lg font-semibold hover:opacity-90 transition-opacity"
+            >
+              <Plus className="w-3.5 h-3.5" />
+              {t('newIncidentReport')}
+            </button>
+          )}
         </div>
 
         {/* Body */}
@@ -148,8 +154,10 @@ export function StudentIncidents({ studentId }: Props) {
               {incidents.map((incident) => (
                 <div
                   key={incident.id}
-                  className="flex items-center gap-3 p-3 rounded-xl bg-gray-50 dark:bg-gray-800/50 hover:bg-gray-100 dark:hover:bg-gray-800 transition-colors cursor-pointer group"
-                  onClick={() => openEdit(incident)}
+                  className={`flex items-center gap-3 p-3 rounded-xl bg-gray-50 dark:bg-gray-800/50 transition-colors group ${
+                    can.edit ? 'hover:bg-gray-100 dark:hover:bg-gray-800 cursor-pointer' : ''
+                  }`}
+                  onClick={can.edit ? () => openEdit(incident) : undefined}
                 >
                   {/* Date */}
                   <span className="text-xs text-gray-400 dark:text-gray-500 shrink-0 tabular-nums w-16">

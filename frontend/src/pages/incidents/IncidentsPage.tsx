@@ -6,6 +6,7 @@ import { incidentsApi } from '@/lib/api'
 import { useIncidentsStore } from '@/store/incidentsStore'
 import { useT } from '@/hooks/useT'
 import { usePageTitle } from '@/hooks/usePageTitle'
+import { useCan } from '@/hooks/useAccess'
 import { SearchBar } from '@/components/ui/SearchBar'
 import { Pagination } from '@/components/ui/Pagination'
 import { IncidentModal } from '@/components/admin/IncidentModal'
@@ -33,6 +34,7 @@ const SEVERITY_OPTIONS = [
 export function IncidentsPage() {
   usePageTitle('Incidents')
   const t = useT()
+  const can = useCan('incidents')
   const queryClient = useQueryClient()
 
   const {
@@ -125,13 +127,15 @@ export function IncidentsPage() {
             )}
           </div>
         </div>
-        <button
-          onClick={() => setAddModal(true)}
-          className="w-full md:w-auto flex items-center justify-center gap-2 bg-kinder-orange text-white px-5 py-2.5 rounded-xl font-semibold hover:opacity-90 transition-opacity"
-        >
-          <Plus size={18} />
-          {t('newIncidentReport')}
-        </button>
+        {can.create && (
+          <button
+            onClick={() => setAddModal(true)}
+            className="w-full md:w-auto flex items-center justify-center gap-2 bg-kinder-orange text-white px-5 py-2.5 rounded-xl font-semibold hover:opacity-90 transition-opacity"
+          >
+            <Plus size={18} />
+            {t('newIncidentReport')}
+          </button>
+        )}
       </div>
 
       {/* Filters */}
@@ -257,8 +261,8 @@ export function IncidentsPage() {
                   <IncidentRow
                     key={incident.id}
                     incident={incident}
-                    onEdit={() => setEditingIncident(incident)}
-                    onDelete={() => deleteMutation.mutate(incident.id)}
+                    onEdit={can.edit ? () => setEditingIncident(incident) : undefined}
+                    onDelete={can.delete ? () => deleteMutation.mutate(incident.id) : undefined}
                   />
                 ))
               )}

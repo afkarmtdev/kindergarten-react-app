@@ -2,13 +2,14 @@ import { useState } from 'react'
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query'
 import { format } from 'date-fns'
 import { toast } from 'sonner'
-import { CalendarCheck, Save, Download, Printer } from 'lucide-react'
+import { CalendarCheck, Save, Download, Printer, Eye } from 'lucide-react'
 import { attendanceApi, studentsApi, classesApi } from '@/lib/api'
 import { useAttendanceStore } from '@/store/attendanceStore'
 import { Pagination } from '@/components/ui/Pagination'
 import { TableRowSkeleton, EmptyState } from '@/components/ui/Skeletons'
 import { useT } from '@/hooks/useT'
 import { usePageTitle } from '@/hooks/usePageTitle'
+import { useCan } from '@/hooks/useAccess'
 import { useAttendanceRealtime } from '@/hooks/useAttendanceRealtime'
 import { STATUS_CONFIG, type Status } from './constants'
 import { AttendanceRow } from './components/AttendanceRow'
@@ -20,6 +21,7 @@ const LIMIT = 20
 export function AttendancePage() {
   usePageTitle('Attendance')
   const t = useT()
+  const canEdit = useCan('attendance').edit
   const queryClient = useQueryClient()
   const [printOpen, setPrintOpen] = useState(false)
   const {
@@ -144,9 +146,17 @@ export function AttendancePage() {
       {/* Header */}
       <div className="flex flex-col gap-3 md:flex-row md:items-center md:justify-between mb-6">
         <div>
-          <h1 className="text-2xl md:text-3xl font-fun font-bold text-gray-900 dark:text-gray-100">
-            {t('attendance')}
-          </h1>
+          <div className="flex flex-wrap items-center gap-2">
+            <h1 className="text-2xl md:text-3xl font-fun font-bold text-gray-900 dark:text-gray-100">
+              {t('attendance')}
+            </h1>
+            {!canEdit && (
+              <span className="inline-flex items-center gap-1 rounded-full bg-wash-butter text-ink-butter px-2.5 py-0.5 text-xs font-extrabold">
+                <Eye size={12} />
+                {t('viewOnly')}
+              </span>
+            )}
+          </div>
           <p className="text-gray-500 dark:text-gray-400 mt-0.5 text-sm">
             {format(new Date(selectedDate + 'T00:00:00'), 'EEEE, MMMM d, yyyy')}
           </p>
@@ -184,13 +194,15 @@ export function AttendancePage() {
             <Printer size={15} />
             {t('printAttendance')}
           </button>
-          <button
-            onClick={markAllPresent}
-            className="flex-1 md:flex-none border border-green-200 dark:border-green-800 text-green-700 dark:text-green-400 px-4 py-2.5 rounded-xl text-sm font-semibold hover:bg-green-50 dark:hover:bg-green-900/20 transition-all"
-          >
-            {t('markAllPresent')}
-          </button>
-          {pendingCount > 0 && (
+          {canEdit && (
+            <button
+              onClick={markAllPresent}
+              className="flex-1 md:flex-none border border-green-200 dark:border-green-800 text-green-700 dark:text-green-400 px-4 py-2.5 rounded-xl text-sm font-semibold hover:bg-green-50 dark:hover:bg-green-900/20 transition-all"
+            >
+              {t('markAllPresent')}
+            </button>
+          )}
+          {canEdit && pendingCount > 0 && (
             <button
               onClick={handleSave}
               disabled={bulkMutation.isPending}
@@ -228,51 +240,53 @@ export function AttendancePage() {
         })}
       </div>
 
-      {/* Table */}
-      <div className="bg-white dark:bg-gray-900 rounded-3xl shadow-sm border-2 border-gray-200 dark:border-gray-800 overflow-hidden">
-        <table className="w-full">
-          <thead>
-            <tr className="border-b border-gray-200 dark:border-gray-800 bg-gray-50/60 dark:bg-gray-800/60">
-              <th className="text-left px-3 md:px-6 py-2 md:py-3.5 text-xs font-bold text-gray-500 dark:text-gray-400 uppercase tracking-wider">
-                {t('student')}
-              </th>
-              <th className="text-left px-3 md:px-6 py-2 md:py-3.5 text-xs font-bold text-gray-500 dark:text-gray-400 uppercase tracking-wider">
-                {t('class')}
-              </th>
-              <th className="text-left px-3 md:px-6 py-2 md:py-3.5 text-xs font-bold text-gray-500 dark:text-gray-400 uppercase tracking-wider">
-                {t('markAttendance')}
-              </th>
-            </tr>
-          </thead>
-          <tbody>
-            {studentsLoading
-              ? Array.from({ length: 8 }).map((_, i) => <TableRowSkeleton key={i} cols={3} />)
-              : filteredStudents.map((student: Student, i: number) => (
-                  <AttendanceRow
-                    key={student.id}
-                    student={student}
-                    status={getStatus(student.id)}
-                    notes={pendingChanges[student.id]?.notes}
-                    isPending={!!pendingChanges[student.id]}
-                    index={i}
-                    onMark={setPending}
-                  />
-                ))}
-          </tbody>
-        </table>
+      {/* Table (read-only without attendance edit: the fieldset disables every control in it) */}
+      <fieldset disabled={!canEdit} className="min-w-0 border-0 p-0 m-0">
+        <div className="bg-white dark:bg-gray-900 rounded-3xl shadow-sm border-2 border-gray-200 dark:border-gray-800 overflow-hidden">
+          <table className="w-full">
+            <thead>
+              <tr className="border-b border-gray-200 dark:border-gray-800 bg-gray-50/60 dark:bg-gray-800/60">
+                <th className="text-left px-3 md:px-6 py-2 md:py-3.5 text-xs font-bold text-gray-500 dark:text-gray-400 uppercase tracking-wider">
+                  {t('student')}
+                </th>
+                <th className="text-left px-3 md:px-6 py-2 md:py-3.5 text-xs font-bold text-gray-500 dark:text-gray-400 uppercase tracking-wider">
+                  {t('class')}
+                </th>
+                <th className="text-left px-3 md:px-6 py-2 md:py-3.5 text-xs font-bold text-gray-500 dark:text-gray-400 uppercase tracking-wider">
+                  {t('markAttendance')}
+                </th>
+              </tr>
+            </thead>
+            <tbody>
+              {studentsLoading
+                ? Array.from({ length: 8 }).map((_, i) => <TableRowSkeleton key={i} cols={3} />)
+                : filteredStudents.map((student: Student, i: number) => (
+                    <AttendanceRow
+                      key={student.id}
+                      student={student}
+                      status={getStatus(student.id)}
+                      notes={pendingChanges[student.id]?.notes}
+                      isPending={!!pendingChanges[student.id]}
+                      index={i}
+                      onMark={setPending}
+                    />
+                  ))}
+            </tbody>
+          </table>
 
-        {!studentsLoading && filteredStudents.length === 0 && (
-          <EmptyState
-            icon={CalendarCheck}
-            title={t('noStudentsToShow')}
-            subtitle={
-              statusFilter
-                ? t('noStudentsMarked', { status: t(statusFilter as Status) })
-                : t('noStudentsEnrolled')
-            }
-          />
-        )}
-      </div>
+          {!studentsLoading && filteredStudents.length === 0 && (
+            <EmptyState
+              icon={CalendarCheck}
+              title={t('noStudentsToShow')}
+              subtitle={
+                statusFilter
+                  ? t('noStudentsMarked', { status: t(statusFilter as Status) })
+                  : t('noStudentsEnrolled')
+              }
+            />
+          )}
+        </div>
+      </fieldset>
 
       {meta && meta.totalPages > 1 && (
         <Pagination

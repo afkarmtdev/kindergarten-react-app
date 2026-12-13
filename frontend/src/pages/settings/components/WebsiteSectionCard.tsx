@@ -1,6 +1,7 @@
 import type { ReactNode } from 'react'
 import { AlertCircle } from 'lucide-react'
 import { useT } from '@/hooks/useT'
+import { useCan } from '@/hooks/useAccess'
 
 interface WebsiteSectionCardProps {
   title: string
@@ -27,6 +28,7 @@ export function WebsiteSectionCard({
   children,
 }: WebsiteSectionCardProps) {
   const t = useT()
+  const canEdit = useCan('settings').edit
 
   return (
     <div className="bg-white dark:bg-gray-900 rounded-3xl shadow-sm border-2 border-gray-200 dark:border-gray-800 p-6 space-y-5">
@@ -53,16 +55,18 @@ export function WebsiteSectionCard({
         </>
       )}
 
-      <div className="flex justify-end pt-2 border-t border-gray-200 dark:border-gray-800">
-        <button
-          type="button"
-          onClick={onSave}
-          disabled={!isDirty || isSaving || saveDisabled || !hasSchoolInfo}
-          className="bg-kinder-orange text-white px-6 py-2.5 rounded-xl font-semibold text-sm disabled:opacity-40 hover:bg-orange-600 transition-colors"
-        >
-          {isSaving ? t('saving2') : t('save')}
-        </button>
-      </div>
+      {canEdit && (
+        <div className="flex justify-end pt-2 border-t border-gray-200 dark:border-gray-800">
+          <button
+            type="button"
+            onClick={onSave}
+            disabled={!isDirty || isSaving || saveDisabled || !hasSchoolInfo}
+            className="bg-kinder-orange text-white px-6 py-2.5 rounded-xl font-semibold text-sm disabled:opacity-40 hover:bg-orange-600 transition-colors"
+          >
+            {isSaving ? t('saving2') : t('save')}
+          </button>
+        </div>
+      )}
     </div>
   )
 }

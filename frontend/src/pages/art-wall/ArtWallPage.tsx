@@ -13,6 +13,7 @@ import { ArtworkCardSkeleton } from './components/ArtworkCardSkeleton'
 import { ArtworkLightbox } from './components/ArtworkLightbox'
 import { useT } from '@/hooks/useT'
 import { usePageTitle } from '@/hooks/usePageTitle'
+import { useCan } from '@/hooks/useAccess'
 import { CORK_STYLE, CORK_STYLE_DARK } from './constants'
 import { useSettingsStore } from '@/store/settingsStore'
 import type { ArtWallItem } from '@/types'
@@ -22,6 +23,7 @@ const LIMIT = 12
 export function ArtWallPage() {
   usePageTitle('Art Wall')
   const t = useT()
+  const can = useCan('art_wall')
   const queryClient = useQueryClient()
   const darkMode = useSettingsStore((s) => s.darkMode)
   const { page, search, setPage, setSearch } = useArtWallStore()
@@ -108,13 +110,15 @@ export function ArtWallPage() {
             {meta ? `${meta.total} artworks` : t('loading')}
           </p>
         </div>
-        <button
-          onClick={openAdd}
-          className="flex items-center justify-center gap-2 bg-kinder-orange text-white px-5 py-2.5 rounded-xl font-semibold hover:bg-orange-600 transition-colors w-full md:w-auto"
-        >
-          <Plus size={18} />
-          {t('addArtwork')}
-        </button>
+        {can.create && (
+          <button
+            onClick={openAdd}
+            className="flex items-center justify-center gap-2 bg-kinder-orange text-white px-5 py-2.5 rounded-xl font-semibold hover:bg-orange-600 transition-colors w-full md:w-auto"
+          >
+            <Plus size={18} />
+            {t('addArtwork')}
+          </button>
+        )}
       </div>
 
       {/* Search */}
@@ -140,7 +144,13 @@ export function ArtWallPage() {
             <EmptyState
               icon={Palette}
               title={t('noArtwork')}
-              subtitle={search ? t('noResultsFor', { q: search }) : t('addFirstArtwork')}
+              subtitle={
+                search
+                  ? t('noResultsFor', { q: search })
+                  : can.create
+                    ? t('addFirstArtwork')
+                    : undefined
+              }
             />
           ) : (
             <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-4 gap-4 md:gap-6">
@@ -150,8 +160,8 @@ export function ArtWallPage() {
                   item={item}
                   design="polaroid"
                   size="lg"
-                  onEdit={openEdit}
-                  onDelete={(item) => deleteMutation.mutate(item.id)}
+                  onEdit={can.edit ? openEdit : undefined}
+                  onDelete={can.delete ? (item) => deleteMutation.mutate(item.id) : undefined}
                   onView={(item) => setLightboxId(item.id)}
                 />
               ))}

@@ -4,6 +4,7 @@ import { Upload } from 'lucide-react'
 import { toast } from 'sonner'
 import { schoolInfoApi } from '@/lib/api'
 import { useT } from '@/hooks/useT'
+import { useCan } from '@/hooks/useAccess'
 import { supabase } from '@/lib/supabaseClient'
 import { compressImage } from '@/lib/compressImage'
 import { SCHOOL_MEDIA_BUCKET } from '@/lib/uploadSchoolMedia'
@@ -33,6 +34,7 @@ const DEFAULT_HOURS: OperatingHours = {
 
 export function SchoolInfoSection() {
   const t = useT()
+  const canEdit = useCan('settings').edit
   const queryClient = useQueryClient()
   const fileInputRef = useRef<HTMLInputElement>(null)
 
@@ -472,15 +474,17 @@ export function SchoolInfoSection() {
           void uploadLogo(f)
         }}
       />
-      <div className="flex justify-end pt-2 border-t border-gray-200 dark:border-gray-800">
-        <button
-          onClick={() => mutation.mutate()}
-          disabled={!isDirty || mutation.isPending || uploading}
-          className="bg-kinder-orange text-white px-6 py-2.5 rounded-xl font-semibold text-sm disabled:opacity-40 hover:bg-orange-600 transition-colors"
-        >
-          {mutation.isPending ? t('saving2') : t('save')}
-        </button>
-      </div>
+      {canEdit && (
+        <div className="flex justify-end pt-2 border-t border-gray-200 dark:border-gray-800">
+          <button
+            onClick={() => mutation.mutate()}
+            disabled={!isDirty || mutation.isPending || uploading}
+            className="bg-kinder-orange text-white px-6 py-2.5 rounded-xl font-semibold text-sm disabled:opacity-40 hover:bg-orange-600 transition-colors"
+          >
+            {mutation.isPending ? t('saving2') : t('save')}
+          </button>
+        </div>
+      )}
     </div>
   )
 }

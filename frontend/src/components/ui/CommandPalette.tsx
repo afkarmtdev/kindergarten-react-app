@@ -20,6 +20,8 @@ import {
 import { useQuery } from '@tanstack/react-query'
 import { studentsApi, classesApi } from '@/lib/api'
 import { useT } from '@/hooks/useT'
+import { useAccess } from '@/hooks/useAccess'
+import { moduleForPath } from '@/lib/adminModules'
 import type { Student, ClassRoom } from '@/types'
 
 interface PaletteItem {
@@ -38,112 +40,120 @@ export function CommandPalette({ open, onClose }: { open: boolean; onClose: () =
   const listRef = useRef<HTMLDivElement>(null)
   const navigate = useNavigate()
   const t = useT()
+  const { can } = useAccess()
+  const seeStudents = can('students')
+  const seeClasses = can('classes')
 
   const debouncedQuery = useDebounce(query.trim(), 200)
 
   // Static page items
   const pageItems: PaletteItem[] = useMemo(
-    () => [
-      {
-        id: 'p-dashboard',
-        label: t('dashboard'),
-        icon: LayoutDashboard,
-        to: '/admin/dashboard',
-        section: 'pages' as const,
-      },
-      {
-        id: 'p-students',
-        label: t('students'),
-        icon: Users,
-        to: '/admin/students',
-        section: 'pages' as const,
-      },
-      {
-        id: 'p-attendance',
-        label: t('attendance'),
-        icon: CalendarCheck,
-        to: '/admin/attendance',
-        section: 'pages' as const,
-      },
-      {
-        id: 'p-daily-reports',
-        label: t('dailyReports'),
-        icon: ClipboardList,
-        to: '/admin/daily-reports',
-        section: 'pages' as const,
-      },
-      {
-        id: 'p-classes',
-        label: t('classes'),
-        icon: School,
-        to: '/admin/classes',
-        section: 'pages' as const,
-      },
-      {
-        id: 'p-parents',
-        label: t('parents'),
-        icon: UserCheck,
-        to: '/admin/parents',
-        section: 'pages' as const,
-      },
-      {
-        id: 'p-gallery',
-        label: t('gallery'),
-        icon: Images,
-        to: '/admin/gallery',
-        section: 'pages' as const,
-      },
-      {
-        id: 'p-art-wall',
-        label: t('artWall'),
-        icon: Palette,
-        to: '/admin/art-wall',
-        section: 'pages' as const,
-      },
-      {
-        id: 'p-announcements',
-        label: t('announcements'),
-        icon: Megaphone,
-        to: '/admin/announcements',
-        section: 'pages' as const,
-      },
-      {
-        id: 'p-testimonials',
-        label: t('testimonials'),
-        icon: Quote,
-        to: '/admin/testimonials',
-        section: 'pages' as const,
-      },
-      {
-        id: 'p-fees',
-        label: t('fees'),
-        icon: Wallet,
-        to: '/admin/fees',
-        section: 'pages' as const,
-      },
-      {
-        id: 'p-inquiries',
-        label: t('inquiries'),
-        icon: Inbox,
-        to: '/admin/inquiries',
-        section: 'pages' as const,
-      },
-      {
-        id: 'p-settings',
-        label: t('settingsPage'),
-        icon: Settings,
-        to: '/admin/settings',
-        section: 'pages' as const,
-      },
-    ],
-    [t]
+    () =>
+      [
+        {
+          id: 'p-dashboard',
+          label: t('dashboard'),
+          icon: LayoutDashboard,
+          to: '/admin/dashboard',
+          section: 'pages' as const,
+        },
+        {
+          id: 'p-students',
+          label: t('students'),
+          icon: Users,
+          to: '/admin/students',
+          section: 'pages' as const,
+        },
+        {
+          id: 'p-attendance',
+          label: t('attendance'),
+          icon: CalendarCheck,
+          to: '/admin/attendance',
+          section: 'pages' as const,
+        },
+        {
+          id: 'p-daily-reports',
+          label: t('dailyReports'),
+          icon: ClipboardList,
+          to: '/admin/daily-reports',
+          section: 'pages' as const,
+        },
+        {
+          id: 'p-classes',
+          label: t('classes'),
+          icon: School,
+          to: '/admin/classes',
+          section: 'pages' as const,
+        },
+        {
+          id: 'p-parents',
+          label: t('parents'),
+          icon: UserCheck,
+          to: '/admin/parents',
+          section: 'pages' as const,
+        },
+        {
+          id: 'p-gallery',
+          label: t('gallery'),
+          icon: Images,
+          to: '/admin/gallery',
+          section: 'pages' as const,
+        },
+        {
+          id: 'p-art-wall',
+          label: t('artWall'),
+          icon: Palette,
+          to: '/admin/art-wall',
+          section: 'pages' as const,
+        },
+        {
+          id: 'p-announcements',
+          label: t('announcements'),
+          icon: Megaphone,
+          to: '/admin/announcements',
+          section: 'pages' as const,
+        },
+        {
+          id: 'p-testimonials',
+          label: t('testimonials'),
+          icon: Quote,
+          to: '/admin/testimonials',
+          section: 'pages' as const,
+        },
+        {
+          id: 'p-fees',
+          label: t('fees'),
+          icon: Wallet,
+          to: '/admin/fees',
+          section: 'pages' as const,
+        },
+        {
+          id: 'p-inquiries',
+          label: t('inquiries'),
+          icon: Inbox,
+          to: '/admin/inquiries',
+          section: 'pages' as const,
+        },
+        {
+          id: 'p-settings',
+          label: t('settingsPage'),
+          icon: Settings,
+          to: '/admin/settings',
+          section: 'pages' as const,
+        },
+      ].filter((item) => {
+        // Only pages the role can open; Settings (no module) stays for everyone
+        const owner = moduleForPath(item.to)
+        return !owner || can(owner)
+      }),
+    [t, can]
   )
 
   // Search students
   const { data: studentsData } = useQuery({
     queryKey: ['command-palette-students', debouncedQuery],
     queryFn: () => studentsApi.getAll({ search: debouncedQuery, page: 1, limit: 5 }),
-    enabled: open && debouncedQuery.length >= 2,
+    enabled: open && seeStudents && debouncedQuery.length >= 2,
     staleTime: 30_000,
   })
 
@@ -152,7 +162,7 @@ export function CommandPalette({ open, onClose }: { open: boolean; onClose: () =
     queryKey: ['command-palette-classes', debouncedQuery, { status: 'active' }],
     queryFn: () =>
       classesApi.getAll({ search: debouncedQuery, page: 1, limit: 5, status: 'active' }),
-    enabled: open && debouncedQuery.length >= 2,
+    enabled: open && seeClasses && debouncedQuery.length >= 2,
     staleTime: 30_000,
   })
 
@@ -161,26 +171,30 @@ export function CommandPalette({ open, onClose }: { open: boolean; onClose: () =
       ? pageItems.filter((p) => p.label.toLowerCase().includes(query.toLowerCase()))
       : pageItems
 
-    const students: PaletteItem[] = (studentsData?.data ?? []).map((s: Student) => ({
-      id: `s-${s.id}`,
-      label: s.full_name,
-      subtitle: s.class_name ?? undefined,
-      icon: Users,
-      to: `/admin/students/${s.id}`,
-      section: 'students' as const,
-    }))
+    const students: PaletteItem[] = (seeStudents ? (studentsData?.data ?? []) : []).map(
+      (s: Student) => ({
+        id: `s-${s.id}`,
+        label: s.full_name,
+        subtitle: s.class_name ?? undefined,
+        icon: Users,
+        to: `/admin/students/${s.id}`,
+        section: 'students' as const,
+      })
+    )
 
-    const classes: PaletteItem[] = (classesData?.data ?? []).map((c: ClassRoom) => ({
-      id: `c-${c.id}`,
-      label: c.name,
-      subtitle: c.teacher_name,
-      icon: School,
-      to: `/admin/classes`,
-      section: 'classes' as const,
-    }))
+    const classes: PaletteItem[] = (seeClasses ? (classesData?.data ?? []) : []).map(
+      (c: ClassRoom) => ({
+        id: `c-${c.id}`,
+        label: c.name,
+        subtitle: c.teacher_name,
+        icon: School,
+        to: `/admin/classes`,
+        section: 'classes' as const,
+      })
+    )
 
     return [...filtered, ...students, ...classes]
-  }, [query, pageItems, studentsData, classesData])
+  }, [query, pageItems, studentsData, classesData, seeStudents, seeClasses])
 
   // Reset state when opening/closing
   useEffect(() => {

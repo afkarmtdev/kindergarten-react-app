@@ -4,6 +4,7 @@ import { Users } from 'lucide-react'
 import { toast } from 'sonner'
 import { usePageTitle } from '@/hooks/usePageTitle'
 import { useT } from '@/hooks/useT'
+import { useCan } from '@/hooks/useAccess'
 import { useParentsStore } from '@/store/parentsStore'
 import { parentsApi } from '@/lib/api'
 import { SearchBar } from '@/components/ui/SearchBar'
@@ -18,6 +19,7 @@ const LIMIT = 12
 export function ParentsPage() {
   usePageTitle('Parents')
   const t = useT()
+  const can = useCan('parents')
   const queryClient = useQueryClient()
 
   const { page, search, setPage, setSearch } = useParentsStore()
@@ -216,27 +218,29 @@ export function ParentsPage() {
                         >
                           View
                         </button>
-                        <button
-                          onClick={() => setDeletingParent(parent)}
-                          className="p-1.5 text-gray-400 hover:text-red-500 dark:hover:text-red-400 transition-colors rounded-lg hover:bg-red-50 dark:hover:bg-red-900/20"
-                          title="Delete parent"
-                        >
-                          <svg
-                            xmlns="http://www.w3.org/2000/svg"
-                            width="14"
-                            height="14"
-                            viewBox="0 0 24 24"
-                            fill="none"
-                            stroke="currentColor"
-                            strokeWidth="2"
-                            strokeLinecap="round"
-                            strokeLinejoin="round"
+                        {can.delete && (
+                          <button
+                            onClick={() => setDeletingParent(parent)}
+                            className="p-1.5 text-gray-400 hover:text-red-500 dark:hover:text-red-400 transition-colors rounded-lg hover:bg-red-50 dark:hover:bg-red-900/20"
+                            title="Delete parent"
                           >
-                            <path d="M3 6h18" />
-                            <path d="M19 6v14c0 1-1 2-2 2H7c-1 0-2-1-2-2V6" />
-                            <path d="M8 6V4c0-1 1-2 2-2h4c1 0 2 1 2 2v2" />
-                          </svg>
-                        </button>
+                            <svg
+                              xmlns="http://www.w3.org/2000/svg"
+                              width="14"
+                              height="14"
+                              viewBox="0 0 24 24"
+                              fill="none"
+                              stroke="currentColor"
+                              strokeWidth="2"
+                              strokeLinecap="round"
+                              strokeLinejoin="round"
+                            >
+                              <path d="M3 6h18" />
+                              <path d="M19 6v14c0 1-1 2-2 2H7c-1 0-2-1-2-2V6" />
+                              <path d="M8 6V4c0-1 1-2 2-2h4c1 0 2 1 2 2v2" />
+                            </svg>
+                          </button>
+                        )}
                       </div>
                     </td>
                   </tr>

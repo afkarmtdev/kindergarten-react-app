@@ -11,6 +11,7 @@ import { useTablePrefsStore } from '@/store/tablePrefsStore'
 import { useT } from '@/hooks/useT'
 import { usePageTitle } from '@/hooks/usePageTitle'
 import { useOptimisticRemove } from '@/hooks/useOptimisticRemove'
+import { useCan } from '@/hooks/useAccess'
 import { SearchBar } from '@/components/ui/SearchBar'
 import { EmptyState } from '@/components/ui/Skeletons'
 import { DeleteDialog } from '@/components/ui/DeleteDialog'
@@ -52,6 +53,7 @@ export function StudentsPage() {
   } = useStudentsStore()
   const limit = useTablePrefsStore((s) => s.limits[TABLE_ID] ?? DEFAULT_LIMIT)
   const columns = useStudentColumns()
+  const can = useCan('students')
 
   const [bulkModalOpen, setBulkModalOpen] = useState(false)
   const [deleting, setDeleting] = useState<Student | null>(null)
@@ -136,20 +138,22 @@ export function StudentsPage() {
         title={t('students')}
         subtitle={meta ? t('studentsTotal', { n: meta.total }) : t('loading')}
         actions={
-          <>
-            <button
-              type="button"
-              onClick={() => setBulkModalOpen(true)}
-              className={`${secondaryButton} flex-1 md:flex-none`}
-            >
-              <Upload size={16} />
-              {t('importCsv')}
-            </button>
-            <Link to="/admin/students/new" className={`${primaryButton} flex-1 md:flex-none`}>
-              <Plus size={16} />
-              {t('newStudent')}
-            </Link>
-          </>
+          can.create ? (
+            <>
+              <button
+                type="button"
+                onClick={() => setBulkModalOpen(true)}
+                className={`${secondaryButton} flex-1 md:flex-none`}
+              >
+                <Upload size={16} />
+                {t('importCsv')}
+              </button>
+              <Link to="/admin/students/new" className={`${primaryButton} flex-1 md:flex-none`}>
+                <Plus size={16} />
+                {t('newStudent')}
+              </Link>
+            </>
+          ) : undefined
         }
       />
 
@@ -221,7 +225,13 @@ export function StudentsPage() {
             )}
           </>
         }
-        rowActions={(s) => <StudentRowActions student={s} onDelete={setDeleting} />}
+        rowActions={(s) => (
+          <StudentRowActions
+            student={s}
+            onDelete={can.delete ? setDeleting : undefined}
+            canEdit={can.edit}
+          />
+        )}
         mobileRow={(s) => <StudentMobileRow student={s} />}
         emptyState={
           <EmptyState
@@ -232,21 +242,25 @@ export function StudentsPage() {
         }
         fetchAll={fetchAll}
         exportName="students"
-        onBulkDelete={(ids) => remove.mutate(ids)}
-        bulkActions={({ getIds, clear }) => (
-          <BulkMenu
-            icon={RefreshCw}
-            label={t('tableChangeStatus')}
-            options={statusOptions}
-            onSelect={async (value) => {
-              const status = STUDENT_STATUSES.find((s) => s === value)
-              if (!status) return
-              const ids = await getIds()
-              clear()
-              statusMutation.mutate({ ids, status })
-            }}
-          />
-        )}
+        onBulkDelete={can.delete ? (ids) => remove.mutate(ids) : undefined}
+        bulkActions={
+          can.edit
+            ? ({ getIds, clear }) => (
+                <BulkMenu
+                  icon={RefreshCw}
+                  label={t('tableChangeStatus')}
+                  options={statusOptions}
+                  onSelect={async (value) => {
+                    const status = STUDENT_STATUSES.find((s) => s === value)
+                    if (!status) return
+                    const ids = await getIds()
+                    clear()
+                    statusMutation.mutate({ ids, status })
+                  }}
+                />
+              )
+            : undefined
+        }
       />
 
       <DeleteDialog

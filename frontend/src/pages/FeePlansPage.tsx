@@ -6,6 +6,7 @@ import { feePlansApi } from '@/lib/api'
 import { useFeePlansStore } from '@/store/feePlansStore'
 import { useT } from '@/hooks/useT'
 import { usePageTitle } from '@/hooks/usePageTitle'
+import { useCan } from '@/hooks/useAccess'
 import { SearchBar } from '@/components/ui/SearchBar'
 import { Pagination } from '@/components/ui/Pagination'
 import { EmptyState } from '@/components/ui/Skeletons'
@@ -27,6 +28,8 @@ const TYPE_COLORS: Record<string, string> = {
 export function FeePlansPage() {
   usePageTitle('Fee Plans')
   const t = useT()
+  const can = useCan('fees')
+  const hasActions = can.create || can.edit || can.delete
   const queryClient = useQueryClient()
   const { page, search, setPage, setSearch } = useFeePlansStore()
 
@@ -105,13 +108,15 @@ export function FeePlansPage() {
         </div>
         <div className="flex flex-col md:flex-row gap-3">
           <SearchBar value={search} onChange={setSearch} placeholder={t('searchFeePlans')} />
-          <button
-            onClick={() => setModalPlan(null)}
-            className="flex items-center justify-center gap-2 bg-kinder-orange text-white px-5 py-2.5 rounded-xl font-semibold text-sm w-full md:w-auto hover:bg-orange-600 transition-colors"
-          >
-            <Plus size={16} />
-            {t('addFeePlan')}
-          </button>
+          {can.create && (
+            <button
+              onClick={() => setModalPlan(null)}
+              className="flex items-center justify-center gap-2 bg-kinder-orange text-white px-5 py-2.5 rounded-xl font-semibold text-sm w-full md:w-auto hover:bg-orange-600 transition-colors"
+            >
+              <Plus size={16} />
+              {t('addFeePlan')}
+            </button>
+          )}
         </div>
       </div>
 
@@ -128,7 +133,7 @@ export function FeePlansPage() {
       ) : plans.length === 0 ? (
         <EmptyState
           title={search ? t('noFeePlansFound') : t('noFeePlansFound')}
-          subtitle={!search ? t('addFirstFeePlan') : undefined}
+          subtitle={!search && can.create ? t('addFirstFeePlan') : undefined}
         />
       ) : (
         <div
@@ -162,29 +167,37 @@ export function FeePlansPage() {
               )}
 
               {/* Actions */}
-              <div className="flex items-center gap-2 mt-auto pt-2 border-t border-gray-200 dark:border-gray-800">
-                <button
-                  onClick={() => setGeneratePlan(plan)}
-                  className="flex items-center gap-1.5 text-xs font-semibold text-kinder-orange hover:text-orange-600 transition-colors"
-                >
-                  <Zap size={13} />
-                  {t('usePlan')}
-                </button>
-                <div className="ml-auto flex items-center gap-1">
-                  <button
-                    onClick={() => setModalPlan(plan)}
-                    className="p-1.5 rounded-lg text-gray-400 hover:text-kinder-blue hover:bg-blue-50 dark:hover:bg-blue-950/30 transition-colors"
-                  >
-                    <Pencil size={14} />
-                  </button>
-                  <button
-                    onClick={() => setDeletingPlan(plan)}
-                    className="p-1.5 rounded-lg text-gray-400 hover:text-red-500 hover:bg-red-50 dark:hover:bg-red-950/30 transition-colors"
-                  >
-                    <Trash2 size={14} />
-                  </button>
+              {hasActions && (
+                <div className="flex items-center gap-2 mt-auto pt-2 border-t border-gray-200 dark:border-gray-800">
+                  {can.create && (
+                    <button
+                      onClick={() => setGeneratePlan(plan)}
+                      className="flex items-center gap-1.5 text-xs font-semibold text-kinder-orange hover:text-orange-600 transition-colors"
+                    >
+                      <Zap size={13} />
+                      {t('usePlan')}
+                    </button>
+                  )}
+                  <div className="ml-auto flex items-center gap-1">
+                    {can.edit && (
+                      <button
+                        onClick={() => setModalPlan(plan)}
+                        className="p-1.5 rounded-lg text-gray-400 hover:text-kinder-blue hover:bg-blue-50 dark:hover:bg-blue-950/30 transition-colors"
+                      >
+                        <Pencil size={14} />
+                      </button>
+                    )}
+                    {can.delete && (
+                      <button
+                        onClick={() => setDeletingPlan(plan)}
+                        className="p-1.5 rounded-lg text-gray-400 hover:text-red-500 hover:bg-red-50 dark:hover:bg-red-950/30 transition-colors"
+                      >
+                        <Trash2 size={14} />
+                      </button>
+                    )}
+                  </div>
                 </div>
-              </div>
+              )}
             </div>
           ))}
         </div>

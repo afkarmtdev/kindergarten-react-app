@@ -18,10 +18,13 @@ export function FeeTableRow({
   onPrintEnrollment,
 }: {
   record: FeeRecord
-  onPay: (record: FeeRecord) => void
+  /** Omitted when the role cannot edit fees: hides Record payment */
+  onPay?: (record: FeeRecord) => void
   onPrintReceipt: (record: FeeRecord) => void
-  onEdit: (record: FeeRecord) => void
-  onDelete: (id: string) => void
+  /** Omitted when the role cannot edit fees */
+  onEdit?: (record: FeeRecord) => void
+  /** Omitted when the role cannot delete fees */
+  onDelete?: (id: string) => void
   onPrintInvoice?: (record: FeeRecord) => void
   onPrintOverdue?: (record: FeeRecord) => void
   onPrintEnrollment?: (record: FeeRecord) => void
@@ -114,7 +117,7 @@ export function FeeTableRow({
         {/* Actions */}
         <td className="px-4 py-3">
           <div className="flex items-center gap-1 justify-end">
-            {isUnpaidOrPartial && (
+            {isUnpaidOrPartial && onPay && (
               <button
                 onClick={() => onPay(record)}
                 title={t('recordPayment')}
@@ -166,14 +169,16 @@ export function FeeTableRow({
             >
               <FileText size={14} />
             </Link>
-            <button
-              onClick={() => onEdit(record)}
-              title={t('editFeeRecord')}
-              className="p-1.5 rounded-lg text-gray-400 hover:text-kinder-blue hover:bg-blue-50 dark:hover:bg-blue-950/30 transition-colors"
-            >
-              <Pencil size={14} />
-            </button>
-            {record.status === 'unpaid' && (
+            {onEdit && (
+              <button
+                onClick={() => onEdit(record)}
+                title={t('editFeeRecord')}
+                className="p-1.5 rounded-lg text-gray-400 hover:text-kinder-blue hover:bg-blue-50 dark:hover:bg-blue-950/30 transition-colors"
+              >
+                <Pencil size={14} />
+              </button>
+            )}
+            {record.status === 'unpaid' && onDelete && (
               <button
                 onClick={() => setShowDelete(true)}
                 title="Delete"
@@ -189,7 +194,7 @@ export function FeeTableRow({
         show={showDelete}
         itemName={record.description ?? record.students?.full_name}
         onConfirm={() => {
-          onDelete(record.id)
+          onDelete?.(record.id)
           setShowDelete(false)
         }}
         onCancel={() => setShowDelete(false)}

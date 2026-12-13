@@ -12,6 +12,7 @@ import { DeleteDialog } from '@/components/ui/DeleteDialog'
 import { PhotoLightbox } from '@/pages/landing/components/PhotoLightbox'
 import { useT } from '@/hooks/useT'
 import { usePageTitle } from '@/hooks/usePageTitle'
+import { useCan } from '@/hooks/useAccess'
 import type { GalleryItem } from '@/types'
 
 const LIMIT = 9
@@ -19,6 +20,7 @@ const LIMIT = 9
 export function GalleryPage() {
   usePageTitle('Gallery')
   const t = useT()
+  const can = useCan('gallery')
   const queryClient = useQueryClient()
   const { page, search, setPage, setSearch } = useGalleryStore()
 
@@ -106,13 +108,15 @@ export function GalleryPage() {
             {meta ? `${meta.total} photos` : t('loading')}
           </p>
         </div>
-        <button
-          onClick={openAdd}
-          className="flex items-center justify-center gap-2 bg-kinder-orange text-white px-5 py-2.5 rounded-xl font-semibold hover:bg-orange-600 transition-colors w-full md:w-auto"
-        >
-          <Plus size={18} />
-          {t('addPhoto')}
-        </button>
+        {can.create && (
+          <button
+            onClick={openAdd}
+            className="flex items-center justify-center gap-2 bg-kinder-orange text-white px-5 py-2.5 rounded-xl font-semibold hover:bg-orange-600 transition-colors w-full md:w-auto"
+          >
+            <Plus size={18} />
+            {t('addPhoto')}
+          </button>
+        )}
       </div>
 
       {/* Search */}
@@ -133,7 +137,13 @@ export function GalleryPage() {
           <EmptyState
             icon={Camera}
             title={t('noGalleryPhotos')}
-            subtitle={search ? t('noResultsFor', { q: search }) : t('addFirstPhoto')}
+            subtitle={
+              search
+                ? t('noResultsFor', { q: search })
+                : can.create
+                  ? t('addFirstPhoto')
+                  : undefined
+            }
           />
         ) : (
           <div className="grid md:grid-cols-2 lg:grid-cols-3 gap-5">
@@ -188,18 +198,22 @@ export function GalleryPage() {
                       </p>
                     </div>
                     <div className="flex gap-1 flex-shrink-0">
-                      <button
-                        onClick={() => openEdit(item)}
-                        className="p-1.5 text-gray-400 dark:text-gray-600 hover:text-kinder-blue dark:hover:text-kinder-blue transition-colors rounded-lg"
-                      >
-                        <Pencil size={14} />
-                      </button>
-                      <button
-                        onClick={() => setDeletingItem(item)}
-                        className="p-1.5 text-gray-400 dark:text-gray-600 hover:text-red-500 transition-colors rounded-lg"
-                      >
-                        <Trash2 size={14} />
-                      </button>
+                      {can.edit && (
+                        <button
+                          onClick={() => openEdit(item)}
+                          className="p-1.5 text-gray-400 dark:text-gray-600 hover:text-kinder-blue dark:hover:text-kinder-blue transition-colors rounded-lg"
+                        >
+                          <Pencil size={14} />
+                        </button>
+                      )}
+                      {can.delete && (
+                        <button
+                          onClick={() => setDeletingItem(item)}
+                          className="p-1.5 text-gray-400 dark:text-gray-600 hover:text-red-500 transition-colors rounded-lg"
+                        >
+                          <Trash2 size={14} />
+                        </button>
+                      )}
                     </div>
                   </div>
                 </div>

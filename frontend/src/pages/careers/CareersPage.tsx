@@ -10,6 +10,7 @@ import { SearchBar } from '@/components/ui/SearchBar'
 import { AnnouncementCardSkeleton, EmptyState } from '@/components/ui/Skeletons'
 import { useT } from '@/hooks/useT'
 import { usePageTitle } from '@/hooks/usePageTitle'
+import { useCan } from '@/hooks/useAccess'
 import { JobPostingCard } from './components/JobPostingCard'
 import type { JobPosting } from '@/types'
 
@@ -26,6 +27,7 @@ const STATUS_TAB_STYLES: Record<string, string> = {
 export function CareersPage() {
   usePageTitle('Careers')
   const t = useT()
+  const can = useCan('careers')
   const queryClient = useQueryClient()
   const { page, search, statusFilter, setPage, setSearch, setStatusFilter } = useCareersStore()
 
@@ -124,13 +126,15 @@ export function CareersPage() {
           )}
         </div>
 
-        <button
-          onClick={openAdd}
-          className="flex items-center justify-center gap-2 bg-kinder-orange text-white px-5 py-2.5 rounded-xl font-semibold hover:bg-orange-600 transition-colors w-full md:w-auto"
-        >
-          <Plus size={18} />
-          {t('addPosting')}
-        </button>
+        {can.create && (
+          <button
+            onClick={openAdd}
+            className="flex items-center justify-center gap-2 bg-kinder-orange text-white px-5 py-2.5 rounded-xl font-semibold hover:bg-orange-600 transition-colors w-full md:w-auto"
+          >
+            <Plus size={18} />
+            {t('addPosting')}
+          </button>
+        )}
       </div>
 
       {/* Search + Status tabs */}
@@ -172,15 +176,19 @@ export function CareersPage() {
             ))}
           </div>
         ) : postingsList.length === 0 ? (
-          <EmptyState icon={Briefcase} title={t('noPostings')} subtitle={t('addFirstPosting')} />
+          <EmptyState
+            icon={Briefcase}
+            title={t('noPostings')}
+            subtitle={can.create ? t('addFirstPosting') : undefined}
+          />
         ) : (
           <div className="grid md:grid-cols-2 lg:grid-cols-3 gap-5">
             {postingsList.map((posting) => (
               <JobPostingCard
                 key={posting.id}
                 posting={posting}
-                onEdit={() => openEdit(posting)}
-                onDelete={() => deleteMutation.mutate(posting.id)}
+                onEdit={can.edit ? () => openEdit(posting) : undefined}
+                onDelete={can.delete ? () => deleteMutation.mutate(posting.id) : undefined}
               />
             ))}
           </div>

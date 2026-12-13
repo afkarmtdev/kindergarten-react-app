@@ -10,6 +10,7 @@ import { SearchBar } from '@/components/ui/SearchBar'
 import { AnnouncementCardSkeleton, EmptyState } from '@/components/ui/Skeletons'
 import { useT } from '@/hooks/useT'
 import { usePageTitle } from '@/hooks/usePageTitle'
+import { useCan } from '@/hooks/useAccess'
 import { TestimonialCard } from './components/TestimonialCard'
 import type { Testimonial } from '@/types'
 
@@ -18,6 +19,7 @@ const LIMIT = 9
 export function TestimonialsPage() {
   usePageTitle('Testimonials')
   const t = useT()
+  const can = useCan('testimonials')
   const queryClient = useQueryClient()
   const { page, search, setPage, setSearch } = useTestimonialsStore()
 
@@ -115,13 +117,15 @@ export function TestimonialsPage() {
           )}
         </div>
 
-        <button
-          onClick={openAdd}
-          className="flex items-center justify-center gap-2 bg-kinder-orange text-white px-5 py-2.5 rounded-xl font-semibold hover:bg-orange-600 transition-colors w-full md:w-auto"
-        >
-          <Plus size={18} />
-          {t('addTestimonial')}
-        </button>
+        {can.create && (
+          <button
+            onClick={openAdd}
+            className="flex items-center justify-center gap-2 bg-kinder-orange text-white px-5 py-2.5 rounded-xl font-semibold hover:bg-orange-600 transition-colors w-full md:w-auto"
+          >
+            <Plus size={18} />
+            {t('addTestimonial')}
+          </button>
+        )}
       </div>
 
       {/* Search */}
@@ -145,7 +149,7 @@ export function TestimonialsPage() {
           <EmptyState
             icon={Quote}
             title={t('noTestimonialsFound')}
-            subtitle={t('addFirstTestimonial')}
+            subtitle={can.create ? t('addFirstTestimonial') : undefined}
           />
         ) : (
           <div className="grid md:grid-cols-2 lg:grid-cols-3 gap-5">
@@ -153,8 +157,8 @@ export function TestimonialsPage() {
               <TestimonialCard
                 key={testimonial.id}
                 testimonial={testimonial}
-                onEdit={openEdit}
-                onDelete={(id) => deleteMutation.mutate(id)}
+                onEdit={can.edit ? openEdit : undefined}
+                onDelete={can.delete ? (id) => deleteMutation.mutate(id) : undefined}
               />
             ))}
           </div>

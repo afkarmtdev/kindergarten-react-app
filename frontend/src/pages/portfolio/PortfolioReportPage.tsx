@@ -17,6 +17,7 @@ import { portfolioEntriesApi, portfolioReportsApi, studentsApi } from '@/lib/api
 import { useSchoolInfo } from '@/hooks/useSchoolInfo'
 import { useT } from '@/hooks/useT'
 import { usePageTitle } from '@/hooks/usePageTitle'
+import { useCan } from '@/hooks/useAccess'
 import { PortfolioReportPDF, type PDFLabels } from './PortfolioReportPDF'
 import type { PortfolioEntry, PortfolioDomain } from '@/types'
 
@@ -59,6 +60,7 @@ const DOMAIN_CONFIG: Record<
 export function PortfolioReportPage() {
   const { id: studentId, term } = useParams<{ id: string; term: string }>()
   const t = useT()
+  const canEdit = useCan('portfolio').edit
   const { schoolName, address, phone, email, logoUrl, registrationNumber } = useSchoolInfo()
 
   usePageTitle(`Portfolio — ${term}`)
@@ -101,14 +103,14 @@ export function PortfolioReportPage() {
 
   const autoSave = useCallback(
     (field: 'teacher' | 'principal', value: string) => {
-      if (value === lastSavedRef.current[field]) return
+      if (!canEdit || value === lastSavedRef.current[field]) return
       lastSavedRef.current = { ...lastSavedRef.current, [field]: value }
       saveMutation.mutate({
         teacher_comment: field === 'teacher' ? value || null : teacherComment || null,
         principal_comment: field === 'principal' ? value || null : principalComment || null,
       })
     },
-    [teacherComment, principalComment, saveMutation]
+    [canEdit, teacherComment, principalComment, saveMutation]
   )
 
   const pdfLabels: PDFLabels = {
@@ -267,7 +269,8 @@ export function PortfolioReportPage() {
               value={teacherComment}
               onChange={(e) => setTeacherComment(e.target.value)}
               onBlur={() => autoSave('teacher', teacherComment)}
-              placeholder={t('teacherCommentPlaceholder')}
+              readOnly={!canEdit}
+              placeholder={canEdit ? t('teacherCommentPlaceholder') : undefined}
               rows={3}
               className="w-full px-4 py-2.5 rounded-xl border border-gray-200 dark:border-gray-700 bg-white dark:bg-gray-800 text-gray-900 dark:text-white placeholder-gray-400 focus:outline-none focus:ring-2 focus:ring-kinder-orange resize-none text-sm"
             />
@@ -282,7 +285,8 @@ export function PortfolioReportPage() {
               value={principalComment}
               onChange={(e) => setPrincipalComment(e.target.value)}
               onBlur={() => autoSave('principal', principalComment)}
-              placeholder={t('principalCommentPlaceholder')}
+              readOnly={!canEdit}
+              placeholder={canEdit ? t('principalCommentPlaceholder') : undefined}
               rows={3}
               className="w-full px-4 py-2.5 rounded-xl border border-gray-200 dark:border-gray-700 bg-white dark:bg-gray-800 text-gray-900 dark:text-white placeholder-gray-400 focus:outline-none focus:ring-2 focus:ring-kinder-orange resize-none text-sm"
             />

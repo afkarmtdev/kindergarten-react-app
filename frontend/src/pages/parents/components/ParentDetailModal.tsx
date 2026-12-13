@@ -18,6 +18,7 @@ import {
 import { toast } from 'sonner'
 import { parentsApi } from '@/lib/api'
 import { useT } from '@/hooks/useT'
+import { useCan } from '@/hooks/useAccess'
 import { GeneratePortalAccessModal } from '@/components/admin/GeneratePortalAccessModal'
 import type { Parent, ParentRelationship } from '@/types'
 
@@ -51,6 +52,7 @@ function relationshipLabel(rel: ParentRelationship): string {
 
 export function ParentDetailModal({ parentId, onClose }: Props) {
   const t = useT()
+  const canEdit = useCan('parents').edit
   const queryClient = useQueryClient()
   const [showPortalModal, setShowPortalModal] = useState(false)
   const [copied, setCopied] = useState(false)
@@ -232,13 +234,15 @@ export function ParentDetailModal({ parentId, onClose }: Props) {
                   )}
                 </div>
 
-                <button
-                  onClick={() => setShowPortalModal(true)}
-                  className="mt-2 w-full flex items-center justify-center gap-2 border border-gray-200 dark:border-gray-700 text-gray-700 dark:text-gray-300 py-2.5 rounded-xl text-sm font-semibold hover:border-kinder-blue hover:text-kinder-blue dark:hover:border-kinder-blue dark:hover:text-kinder-blue transition-colors"
-                >
-                  <KeyRound size={15} />
-                  {t('managePortalAccess')}
-                </button>
+                {canEdit && (
+                  <button
+                    onClick={() => setShowPortalModal(true)}
+                    className="mt-2 w-full flex items-center justify-center gap-2 border border-gray-200 dark:border-gray-700 text-gray-700 dark:text-gray-300 py-2.5 rounded-xl text-sm font-semibold hover:border-kinder-blue hover:text-kinder-blue dark:hover:border-kinder-blue dark:hover:text-kinder-blue transition-colors"
+                  >
+                    <KeyRound size={15} />
+                    {t('managePortalAccess')}
+                  </button>
+                )}
               </div>
 
               <div className="border-t border-gray-100 dark:border-gray-800" />
@@ -287,14 +291,16 @@ export function ParentDetailModal({ parentId, onClose }: Props) {
                           {getTimeRemaining(session.expires_at)}
                         </p>
                       </div>
-                      <button
-                        onClick={() => revokeSessionMutation.mutate(session.id)}
-                        disabled={revokeSessionMutation.isPending}
-                        className="text-red-400 hover:text-red-600 dark:hover:text-red-300 transition-colors flex-shrink-0 disabled:opacity-50"
-                        title="Revoke session"
-                      >
-                        <Trash2 size={16} />
-                      </button>
+                      {canEdit && (
+                        <button
+                          onClick={() => revokeSessionMutation.mutate(session.id)}
+                          disabled={revokeSessionMutation.isPending}
+                          className="text-red-400 hover:text-red-600 dark:hover:text-red-300 transition-colors flex-shrink-0 disabled:opacity-50"
+                          title="Revoke session"
+                        >
+                          <Trash2 size={16} />
+                        </button>
+                      )}
                     </div>
                   )
                 })}
@@ -304,7 +310,7 @@ export function ParentDetailModal({ parentId, onClose }: Props) {
         </div>
       </div>
 
-      {showPortalModal && parent && (
+      {showPortalModal && parent && canEdit && (
         <GeneratePortalAccessModal
           parentId={parentId}
           parentName={parent.full_name}

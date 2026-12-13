@@ -6,6 +6,7 @@ import { inquiriesApi } from '@/lib/api'
 import { useInquiriesStore } from '@/store/inquiriesStore'
 import { useT } from '@/hooks/useT'
 import { usePageTitle } from '@/hooks/usePageTitle'
+import { useCan } from '@/hooks/useAccess'
 import { SearchBar } from '@/components/ui/SearchBar'
 import { Pagination } from '@/components/ui/Pagination'
 import { TableRowSkeleton } from '@/components/ui/Skeletons'
@@ -25,6 +26,7 @@ const STATUSES = ['new', 'contacted', 'enrolled', 'closed'] as const
 export function InquiriesPage() {
   const t = useT()
   usePageTitle('Enquiries')
+  const can = useCan('inquiries')
   const queryClient = useQueryClient()
 
   const {
@@ -200,7 +202,11 @@ export function InquiriesPage() {
                   <InquiryRow
                     key={inq.id}
                     inquiry={inq}
-                    onStatusChange={(status) => statusMutation.mutate({ id: inq.id, status })}
+                    onStatusChange={
+                      can.edit
+                        ? (status) => statusMutation.mutate({ id: inq.id, status })
+                        : undefined
+                    }
                   />
                 ))
               )}
@@ -227,7 +233,8 @@ function InquiryRow({
   onStatusChange,
 }: {
   inquiry: Inquiry
-  onStatusChange: (status: string) => void
+  /** Omitted when the role cannot edit enquiries: the status shows as a plain chip */
+  onStatusChange?: (status: string) => void
 }) {
   const t = useT()
   const [dropdownOpen, setDropdownOpen] = useState(false)
@@ -270,15 +277,23 @@ function InquiryRow({
         <span className="line-clamp-2">{inquiry.message || '--'}</span>
       </td>
       <td className="px-4 py-3">
-        <button
-          ref={btnRef}
-          onClick={openDropdown}
-          className={`inline-flex items-center gap-1 text-xs font-semibold px-2.5 py-1 rounded-full transition-colors ${STATUS_STYLES[currentStatus] ?? STATUS_STYLES.new}`}
-        >
-          {t(`inquiry_${currentStatus}` as keyof typeof t)}
-          <ChevronDown size={10} />
-        </button>
-        {dropdownOpen && (
+        {!onStatusChange ? (
+          <span
+            className={`inline-flex items-center text-xs font-semibold px-2.5 py-1 rounded-full ${STATUS_STYLES[currentStatus] ?? STATUS_STYLES.new}`}
+          >
+            {t(`inquiry_${currentStatus}` as keyof typeof t)}
+          </span>
+        ) : (
+          <button
+            ref={btnRef}
+            onClick={openDropdown}
+            className={`inline-flex items-center gap-1 text-xs font-semibold px-2.5 py-1 rounded-full transition-colors ${STATUS_STYLES[currentStatus] ?? STATUS_STYLES.new}`}
+          >
+            {t(`inquiry_${currentStatus}` as keyof typeof t)}
+            <ChevronDown size={10} />
+          </button>
+        )}
+        {onStatusChange && dropdownOpen && (
           <>
             <div className="fixed inset-0 z-30" onClick={() => setDropdownOpen(false)} />
             <div
