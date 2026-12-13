@@ -472,6 +472,9 @@ describe('Fee Records — DELETE /:id', () => {
 // Class Collection Sheet
 // ═════════════════════════════════════════════════════════════════════════════
 
+const SHEET_CLASS = '00000000-0000-0000-0000-000000000001'
+const NEXT_CLASS = '00000000-0000-0000-0000-000000000009'
+
 describe('Fee Records — GET /class-sheet', () => {
   test('requires class_id and month', async () => {
     const res = await fees.request('/class-sheet')
@@ -486,7 +489,10 @@ describe('Fee Records — GET /class-sheet', () => {
   })
 
   test('returns empty result when class has no students', async () => {
-    setMockResponse('classrooms', { data: { name: 'EmptyClass' }, error: null })
+    setMockResponse('classrooms', {
+      data: { name: 'EmptyClass', academic_year: '2025' },
+      error: null,
+    })
     setMockResponse('students', { data: [], error: null })
 
     const res = await fees.request(
@@ -497,16 +503,16 @@ describe('Fee Records — GET /class-sheet', () => {
     const json = await res.json()
     expect(json.students).toEqual([])
     expect(json.totals).toEqual({ amount_owed: 0, amount_paid: 0, balance: 0 })
-    expect(json.class_name).toBe('EmptyClass')
+    expect(json.class_name).toBe('EmptyClass (2025)')
     expect(json.month).toBe('2025-03')
   })
 
   test('returns grouped students with records and totals', async () => {
-    setMockResponse('classrooms', { data: { name: 'Rose' }, error: null })
+    setMockResponse('classrooms', { data: { name: 'Rose', academic_year: '2025' }, error: null })
     setMockResponse('students', {
       data: [
-        { id: 's1', full_name: 'Ali' },
-        { id: 's2', full_name: 'Mia' },
+        { id: 's1', full_name: 'Ali', class_id: SHEET_CLASS },
+        { id: 's2', full_name: 'Mia', class_id: SHEET_CLASS },
       ],
       error: null,
     })
@@ -553,9 +559,9 @@ describe('Fee Records — GET /class-sheet', () => {
   })
 
   test('student with no fees for the month has empty records array', async () => {
-    setMockResponse('classrooms', { data: { name: 'Rose' }, error: null })
+    setMockResponse('classrooms', { data: { name: 'Rose', academic_year: '2025' }, error: null })
     setMockResponse('students', {
-      data: [{ id: 's1', full_name: 'Ali' }],
+      data: [{ id: 's1', full_name: 'Ali', class_id: SHEET_CLASS }],
       error: null,
     })
     setMockResponse('fee_records', { data: [], error: null })
@@ -568,6 +574,132 @@ describe('Fee Records — GET /class-sheet', () => {
     const json = await res.json()
     expect(json.students[0].records).toEqual([])
     expect(json.totals).toEqual({ amount_owed: 0, amount_paid: 0, balance: 0 })
+  })
+})
+
+describe('Fee Records — class sheet and monthly report follow the batch on the fee date', () => {
+  // s1 was in the sheet's batch until 15 March 2025, then moved to the next one; s2 stayed
+  const history = [
+    {
+      student_id: 's1',
+      class_id: SHEET_CLASS,
+      started_on: '2025-01-06',
+      ended_on: '2025-03-15',
+      created_at: '2025-01-06T00:00:00Z',
+      classrooms: { name: 'Rose', academic_year: '2025' },
+    },
+    {
+      student_id: 's1',
+      class_id: NEXT_CLASS,
+      started_on: '2025-03-15',
+      ended_on: null,
+      created_at: '2025-03-15T00:00:00Z',
+      classrooms: { name: 'Lily', academic_year: '2025' },
+    },
+    {
+      student_id: 's2',
+      class_id: SHEET_CLASS,
+      started_on: '2025-01-06',
+      ended_on: null,
+      created_at: '2025-01-06T00:00:00Z',
+      classrooms: { name: 'Rose', academic_year: '2025' },
+    },
+  ]
+  const fee = (id: string, student_id: string, due_date: string, amount_paid = 0) => ({
+    id,
+    student_id,
+    description: 'Tuition',
+    type: 'tuition',
+    due_date,
+    amount_owed: 300,
+    discount_amount: 0,
+    amount_paid,
+    status: amount_paid > 0 ? 'paid' : 'unpaid',
+  })
+  const sheet = (month: string) =>
+    fees.request(`/class-sheet?class_id=${SHEET_CLASS}&month=${month}`)
+
+  beforeEach(() => {
+    setMockResponse('classrooms', { data: { name: 'Rose', academic_year: '2025' }, error: null })
+    setMockResponse('student_enrolments', { data: history, error: null })
+    setMockResponse('students', {
+      data: [
+        { id: 's1', full_name: 'Ali', class_id: NEXT_CLASS },
+        { id: 's2', full_name: 'Mia', class_id: SHEET_CLASS },
+      ],
+      error: null,
+    })
+  })
+
+  test('a fee due before the move stays on the old sheet; one due after leaves it', async () => {
+    setMockResponse('fee_records', {
+      data: [
+        fee('r1', 's1', '2025-03-01'),
+        fee('r2', 's1', '2025-03-20'),
+        fee('r3', 's2', '2025-03-01'),
+      ],
+      error: null,
+    })
+    const json = await (await sheet('2025-03')).json()
+    expect(json.class_name).toBe('Rose (2025)')
+    expect(json.students.map((r: { student_id: string }) => r.student_id)).toEqual(['s1', 's2'])
+    expect(json.students[0].records.map((r: { id: string }) => r.id)).toEqual(['r1'])
+    expect(json.totals.amount_owed).toBe(600)
+  })
+
+  test('a child who moved before the month is not on the old sheet', async () => {
+    setMockResponse('fee_records', {
+      data: [fee('r4', 's1', '2025-04-01'), fee('r5', 's2', '2025-04-01')],
+      error: null,
+    })
+    const json = await (await sheet('2025-04')).json()
+    expect(json.students.map((r: { student_id: string }) => r.student_id)).toEqual(['s2'])
+    expect(json.totals.amount_owed).toBe(300)
+  })
+
+  test('looks up past members of the batch as well as current ones', async () => {
+    setMockResponse('fee_records', { data: [], error: null })
+    const ors: unknown[][] = []
+    const originalFrom = mockSupabase.from
+    mockSupabase.from = (table: string) => {
+      const chain = originalFrom(table)
+      if (table === 'students') {
+        chain.or = (...args: unknown[]) => {
+          ors.push(args)
+          return chain
+        }
+      }
+      return chain
+    }
+    try {
+      await sheet('2025-03')
+    } finally {
+      mockSupabase.from = originalFrom
+    }
+    expect(ors[0]).toEqual([`class_id.eq.${SHEET_CLASS},id.in.(s1,s2)`])
+  })
+
+  test('the monthly report counts a fee under the batch on its due date', async () => {
+    setMockResponse('fee_records', {
+      data: [
+        {
+          ...fee('r1', 's1', '2025-03-01'),
+          students: { full_name: 'Ali', classrooms: { name: 'Lily', academic_year: '2025' } },
+        },
+        {
+          ...fee('r2', 's1', '2025-03-20', 300),
+          students: { full_name: 'Ali', classrooms: { name: 'Lily', academic_year: '2025' } },
+        },
+      ],
+      error: null,
+    })
+    const json = await (await fees.request('/monthly-report?month=2025-03')).json()
+    expect(json.by_class.map((r: { class_name: string }) => r.class_name)).toEqual([
+      'Lily (2025)',
+      'Rose (2025)',
+    ])
+    expect(json.by_class[1].outstanding).toBe(300)
+    expect(json.outstanding_accounts[0].class_name).toBe('Rose (2025)')
   })
 })
 
@@ -612,7 +744,7 @@ describe('Fee Records — GET /monthly-report', () => {
           amount_paid: 350,
           status: 'paid',
           due_date: '2025-03-01',
-          students: { full_name: 'Ali', classrooms: { name: 'Rose' } },
+          students: { full_name: 'Ali', classrooms: { name: 'Rose', academic_year: '2025' } },
         },
         {
           id: 'r2',
@@ -624,7 +756,7 @@ describe('Fee Records — GET /monthly-report', () => {
           amount_paid: 0,
           status: 'unpaid',
           due_date: '2025-03-01',
-          students: { full_name: 'Mia', classrooms: { name: 'Rose' } },
+          students: { full_name: 'Mia', classrooms: { name: 'Rose', academic_year: '2025' } },
         },
         {
           id: 'r3',
@@ -636,7 +768,7 @@ describe('Fee Records — GET /monthly-report', () => {
           amount_paid: 80,
           status: 'paid',
           due_date: '2025-03-01',
-          students: { full_name: 'Tom', classrooms: { name: 'Lily' } },
+          students: { full_name: 'Tom', classrooms: { name: 'Lily', academic_year: '2025' } },
         },
       ],
       error: null,
@@ -651,8 +783,8 @@ describe('Fee Records — GET /monthly-report', () => {
     expect(json.totals.record_count).toBe(3)
 
     // by_class sorted alphabetically
-    expect(json.by_class[0].class_name).toBe('Lily')
-    expect(json.by_class[1].class_name).toBe('Rose')
+    expect(json.by_class[0].class_name).toBe('Lily (2025)')
+    expect(json.by_class[1].class_name).toBe('Rose (2025)')
     expect(json.by_class[1].charged).toBe(700)
     expect(json.by_class[1].outstanding).toBe(350)
     expect(json.by_class[1].unpaid_count).toBe(1)
@@ -671,7 +803,7 @@ describe('Fee Records — GET /monthly-report', () => {
           amount_paid: 200,
           status: 'paid',
           due_date: '2025-03-01',
-          students: { full_name: 'A', classrooms: { name: 'Rose' } },
+          students: { full_name: 'A', classrooms: { name: 'Rose', academic_year: '2025' } },
         },
         {
           id: 'r2',
@@ -683,7 +815,7 @@ describe('Fee Records — GET /monthly-report', () => {
           amount_paid: 100,
           status: 'partial',
           due_date: '2025-03-01',
-          students: { full_name: 'B', classrooms: { name: 'Rose' } },
+          students: { full_name: 'B', classrooms: { name: 'Rose', academic_year: '2025' } },
         },
       ],
       error: null,
@@ -712,7 +844,7 @@ describe('Fee Records — GET /monthly-report', () => {
           amount_paid: 100,
           status: 'paid',
           due_date: '2025-03-01',
-          students: { full_name: 'Paid', classrooms: { name: 'Rose' } },
+          students: { full_name: 'Paid', classrooms: { name: 'Rose', academic_year: '2025' } },
         },
         {
           id: 'r2',
@@ -724,7 +856,7 @@ describe('Fee Records — GET /monthly-report', () => {
           amount_paid: 0,
           status: 'unpaid',
           due_date: '2025-03-01',
-          students: { full_name: 'Owing', classrooms: { name: 'Rose' } },
+          students: { full_name: 'Owing', classrooms: { name: 'Rose', academic_year: '2025' } },
         },
       ],
       error: null,

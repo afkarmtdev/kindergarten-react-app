@@ -83,7 +83,7 @@ All print headers use `useSchoolInfo()` from `frontend/src/hooks/useSchoolInfo.t
 **Scope:** `.collection-sheet-print`
 **Props:** `open: boolean`, `onClose: () => void`
 
-**Backend:** `GET /api/fees/class-sheet?class_name=...&month=YYYY-MM`
+**Backend:** `GET /api/fees/class-sheet?class_id=<batch uuid>&month=YYYY-MM`
 **Response type:** `ClassSheetResponse` (in `packages/types/index.ts`)
 
 ```ts
@@ -109,7 +109,9 @@ interface ClassSheetResponse {
 }
 ```
 
-**API:** `feesApi.classSheet(class_name, month)` → `GET /api/fees/class-sheet?...`
+**API:** `feesApi.classSheet({ class_id, month })` → `GET /api/fees/class-sheet?...`
+
+**Which fees and students.** A fee is on the sheet when the student was in this batch on its due date (`feeInBatch` in `lib/enrolments.ts`). The sheet lists every student with a stay in the batch that overlaps the month (`inBatchDuring`), even with no fee, plus anyone with a fee on it. Candidates are the batch's past members from `student_enrolments` and its current members; a student with no recorded history falls back to their current class. `class_name` comes back as "Rose (2026)", and the picker labels each batch with its year.
 
 **Layout:** A4 landscape, one row per student, `rowSpan` if student has multiple fees. Checkbox column for manual ticking. Signature block at bottom. Uses internal class + month selectors.
 
@@ -169,6 +171,7 @@ interface MonthlyReportResponse {
 
 **Backend aggregation logic:**
 
+- Each fee is counted under the batch the student was in on its due date (`withBatchOnDate`), labelled "Rose (2026)"; `outstanding_accounts` uses the same label
 - `byClassMap` uses `Set<string>` for `student_ids` to count unique students per class
 - Outstanding excludes `paid` and `waived` statuses
 - `outstanding_accounts` filtered to `unpaid | partial`, sorted by class then name

@@ -13,7 +13,13 @@ import { generateNextNumber } from './documentNumbering'
 import { auditCreate, auditUpdate, auditDelete } from '../lib/audit'
 import { logger } from '../lib/logger'
 import { activeParent, type ParentLink } from '../lib/parentLinks'
-import { batchLabel, batchOn, loadEnrolmentSpans } from '../lib/enrolments'
+import {
+  batchLabel,
+  batchOn,
+  feeInBatch,
+  inBatchDuring,
+  loadEnrolmentSpans,
+} from '../lib/enrolments'
 import { sortFields, listOrderings, bulkIdsSchema } from '../lib/listQuery'
 import { isValidUUID } from '../lib/validation'
 
@@ -568,7 +574,10 @@ fees.post('/bulk-delete', zValidator('json', bulkIdsSchema), async (c) => {
   return c.json({ updated: data?.length ?? 0 })
 })
 
-// GET /api/fees/class-sheet?class_name=...&month=YYYY-MM
+// GET /api/fees/class-sheet?class_id=...&month=YYYY-MM
+// One batch's fees for a month. A fee belongs to the batch the student was in on its due date,
+// and the sheet lists every student who was in the batch at some point that month, so a child
+// who moved up keeps their old fees on the old sheet.
 fees.get(
   '/class-sheet',
   zValidator(
@@ -582,35 +591,50 @@ fees.get(
     const { class_id, month } = c.req.valid('query')
     const { start, end } = monthRange(month)
 
-    // Look up class name for the report header
+    // The batch, for the report header: "Rose (2026)"
     const { data: classroom } = await supabase
       .from('classrooms')
-      .select('name')
+      .select('name, academic_year')
       .eq('id', class_id)
       .is('deleted_at', null)
       .single()
-    const class_name = classroom?.name ?? ''
+    const class_name = classroom?.name ? `${classroom.name} (${classroom.academic_year ?? ''})` : ''
+    const empty = {
+      class_name,
+      month,
+      students: [],
+      totals: { amount_owed: 0, amount_paid: 0, balance: 0 },
+    }
 
-    // Fetch all students in this class
-    const { data: students, error: studentsError } = await supabase
-      .from('students')
-      .select('id, full_name')
+    // Everyone who ever had a stay in this batch, plus anyone placed in it today
+    const { data: stays, error: staysError } = await supabase
+      .from('student_enrolments')
+      .select('student_id')
       .eq('class_id', class_id)
       .is('deleted_at', null)
+    if (staysError) {
+      logger.error({ error: staysError.message }, 'Failed to fetch batch history for class sheet')
+      return c.json({ error: 'Failed to fetch class sheet' }, 500)
+    }
+    const pastIds = [...new Set((stays ?? []).map((r) => r.student_id as string))]
+
+    // Both are UUIDs from the validator and the database, never user text
+    const { data: students, error: studentsError } = await supabase
+      .from('students')
+      .select('id, full_name, class_id')
+      .is('deleted_at', null)
+      .or(
+        pastIds.length > 0
+          ? `class_id.eq.${class_id},id.in.(${pastIds.join(',')})`
+          : `class_id.eq.${class_id}`
+      )
       .order('full_name', { ascending: true })
 
     if (studentsError) {
       logger.error({ error: studentsError.message }, 'Failed to fetch students for class sheet')
       return c.json({ error: 'Failed to fetch class sheet' }, 500)
     }
-    if (!students || students.length === 0) {
-      return c.json({
-        class_name,
-        month,
-        students: [],
-        totals: { amount_owed: 0, amount_paid: 0, balance: 0 },
-      })
-    }
+    if (!students || students.length === 0) return c.json(empty)
 
     const studentIds = students.map((s) => s.id)
 
@@ -630,33 +654,50 @@ fees.get(
       return c.json({ error: 'Failed to fetch class sheet' }, 500)
     }
 
-    const recordsByStudent: Record<string, typeof records> = {}
-    for (const r of records ?? []) {
-      if (!recordsByStudent[r.student_id]) recordsByStudent[r.student_id] = []
-      recordsByStudent[r.student_id].push(r)
+    const spans = await loadEnrolmentSpans(studentIds)
+    const currentClass = new Map(students.map((s) => [s.id, (s.class_id as string | null) ?? null]))
+
+    // Keep the fees that were raised while the student was in this batch
+    const kept = (records ?? []).filter((r) =>
+      feeInBatch(
+        spans.get(r.student_id) ?? [],
+        class_id,
+        r.due_date as string,
+        currentClass.get(r.student_id) ?? null
+      )
+    )
+    const recordsByStudent = new Map<string, typeof kept>()
+    for (const r of kept) {
+      recordsByStudent.set(r.student_id, [...(recordsByStudent.get(r.student_id) ?? []), r])
     }
 
-    const studentRows = students.map((s) => ({
-      student_id: s.id,
-      student_name: s.full_name,
-      records: (recordsByStudent[s.id] ?? []).map((r) => ({
-        id: r.id,
-        description: r.description,
-        type: r.type,
-        due_date: r.due_date,
-        amount_owed: Number(r.amount_owed),
-        discount_amount: Number(r.discount_amount),
-        amount_paid: Number(r.amount_paid),
-        status: r.status,
-      })),
-    }))
+    const studentRows = students
+      .filter(
+        (s) =>
+          recordsByStudent.has(s.id) ||
+          inBatchDuring(spans.get(s.id) ?? [], class_id, start, end, currentClass.get(s.id) ?? null)
+      )
+      .map((s) => ({
+        student_id: s.id,
+        student_name: s.full_name,
+        records: (recordsByStudent.get(s.id) ?? []).map((r) => ({
+          id: r.id,
+          description: r.description,
+          type: r.type,
+          due_date: r.due_date,
+          amount_owed: Number(r.amount_owed),
+          discount_amount: Number(r.discount_amount),
+          amount_paid: Number(r.amount_paid),
+          status: r.status,
+        })),
+      }))
 
-    const allRecords = records ?? []
     const totals = {
-      amount_owed: allRecords.reduce((s, r) => s + Number(r.amount_owed), 0),
-      amount_paid: allRecords.reduce((s, r) => s + Number(r.amount_paid), 0),
-      balance: allRecords.reduce(
-        (s, r) => s + (Number(r.amount_owed) - Number(r.discount_amount) - Number(r.amount_paid)),
+      amount_owed: kept.reduce((sum, r) => sum + Number(r.amount_owed), 0),
+      amount_paid: kept.reduce((sum, r) => sum + Number(r.amount_paid), 0),
+      balance: kept.reduce(
+        (sum, r) =>
+          sum + (Number(r.amount_owed) - Number(r.discount_amount) - Number(r.amount_paid)),
         0
       ),
     }
@@ -692,7 +733,21 @@ fees.get(
       return c.json({ error: 'Failed to fetch monthly report' }, 500)
     }
 
-    const all = records ?? []
+    // Each fee is counted under the batch the student was in on its due date
+    type MonthlyRow = FeeRow & {
+      student_id: string
+      type: string
+      description: string
+      amount_owed: number | string
+      discount_amount: number | string
+      amount_paid: number | string
+      status: string
+      due_date: string
+    }
+    // The client types the joined student as an array; at runtime it is one object
+    const all = await withBatchOnDate((records ?? []) as unknown as MonthlyRow[])
+    const classOf = (r: (typeof all)[number]) =>
+      (r.students?.class_name as string | null | undefined) ?? null
 
     // Overall totals
     const totalCharged = all.reduce((s, r) => s + Number(r.amount_owed), 0)
@@ -719,9 +774,7 @@ fees.get(
     > = {}
 
     for (const r of all) {
-      const cls =
-        (r.students as { classrooms?: { name?: string } | null } | null)?.classrooms?.name ??
-        'Unknown'
+      const cls = classOf(r) ?? 'Unknown'
       if (!byClassMap[cls]) {
         byClassMap[cls] = {
           student_ids: new Set(),
@@ -779,10 +832,9 @@ fees.get(
     const outstanding_accounts = all
       .filter((r) => r.status === 'unpaid' || r.status === 'partial')
       .map((r) => {
-        const s = r.students as { full_name?: string; classrooms?: { name?: string } | null } | null
         return {
-          student_name: s?.full_name ?? '—',
-          class_name: s?.classrooms?.name ?? '—',
+          student_name: (r.students?.full_name as string | undefined) ?? '-',
+          class_name: classOf(r) ?? '-',
           description: r.description,
           due_date: r.due_date,
           amount_owed: Number(r.amount_owed),

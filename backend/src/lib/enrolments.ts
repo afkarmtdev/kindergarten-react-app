@@ -6,7 +6,11 @@ import { supabase } from '../db/supabase'
 import { logger } from './logger'
 
 export interface EnrolmentSpan {
+  /** The batch (classrooms row) of the stay */
+  class_id: string | null
   started_on: string
+  /** Null while the stay is open */
+  ended_on: string | null
   created_at: string
   class_name: string | null
   academic_year: string | null
@@ -29,6 +33,40 @@ export function batchOn(spans: EnrolmentSpan[], day: string): EnrolmentSpan | nu
   return found
 }
 
+/**
+ * Whether a fee dated `day` belongs to batch `classId`: the batch the student was in that day.
+ * A student with no recorded history falls back to their current class.
+ */
+export function feeInBatch(
+  spans: EnrolmentSpan[],
+  classId: string,
+  day: string,
+  currentClassId: string | null
+): boolean {
+  const then = batchOn(spans, day)
+  return then ? then.class_id === classId : currentClassId === classId
+}
+
+/**
+ * Whether the student was in batch `classId` on any day from `start` to `end` (YYYY-MM-DD,
+ * inclusive), so a class sheet lists them even with no fee that month. A stay that ended on
+ * `start` does not count: the day a student moves belongs to the new batch (see batchOn).
+ * A student with no recorded history falls back to their current class.
+ */
+export function inBatchDuring(
+  spans: EnrolmentSpan[],
+  classId: string,
+  start: string,
+  end: string,
+  currentClassId: string | null
+): boolean {
+  if (spans.length === 0) return currentClassId === classId
+  return spans.some(
+    (s) =>
+      s.class_id === classId && s.started_on <= end && (s.ended_on === null || s.ended_on > start)
+  )
+}
+
 /** "Rose (2026)", the label every screen and document uses for a batch. */
 export function batchLabel(span: EnrolmentSpan | null): string | null {
   return span?.class_name ? `${span.class_name} (${span.academic_year ?? ''})` : null
@@ -47,7 +85,9 @@ export async function loadEnrolmentSpans(
 
   const { data, error } = await supabase
     .from('student_enrolments')
-    .select('student_id, started_on, created_at, classrooms(name, academic_year)')
+    .select(
+      'student_id, class_id, started_on, ended_on, created_at, classrooms(name, academic_year)'
+    )
     .in('student_id', ids)
     .is('deleted_at', null)
 
@@ -59,7 +99,9 @@ export async function loadEnrolmentSpans(
   type Batch = { name: string; academic_year: string }
   type Row = {
     student_id: string
+    class_id: string | null
     started_on: string
+    ended_on: string | null
     created_at: string
     classrooms: Batch | Batch[] | null
   }
@@ -67,7 +109,9 @@ export async function loadEnrolmentSpans(
     const batch = Array.isArray(row.classrooms) ? (row.classrooms[0] ?? null) : row.classrooms
     const list = spans.get(row.student_id) ?? []
     list.push({
+      class_id: row.class_id ?? null,
       started_on: row.started_on,
+      ended_on: row.ended_on ?? null,
       created_at: row.created_at,
       class_name: batch?.name ?? null,
       academic_year: batch?.academic_year ?? null,

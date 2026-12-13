@@ -33,7 +33,11 @@ export function ClassCollectionSheet({ initialClass = '', initialMonth = '', onC
   })
 
   const classes = classesData?.data ?? []
-  const selectedClassName = classes.find((c) => c.id === selectedClassId)?.name ?? ''
+  // A batch is named with its year: two years are open at once between copy-year and rollover
+  const batchName = (c: { name: string; academic_year?: string | null }) =>
+    c.academic_year ? `${c.name} (${c.academic_year})` : c.name
+  const picked = classes.find((c) => c.id === selectedClassId)
+  const selectedClassName = picked ? batchName(picked) : ''
 
   const { data: sheetData, isLoading } = useQuery({
     queryKey: ['fees-class-sheet', { class_id: selectedClassId, month: selectedMonth }],
@@ -88,7 +92,7 @@ export function ClassCollectionSheet({ initialClass = '', initialMonth = '', onC
               <option value="">{t('selectClassPrompt')}</option>
               {classes.map((cls) => (
                 <option key={cls.id} value={cls.id}>
-                  {cls.name}
+                  {batchName(cls)}
                 </option>
               ))}
             </select>
@@ -146,7 +150,7 @@ export function ClassCollectionSheet({ initialClass = '', initialMonth = '', onC
                 </h2>
                 {selectedClassId && (
                   <p className="text-sm text-gray-600 mt-1">
-                    {t('feeClass')}: <strong>{selectedClassName}</strong>
+                    {t('feeClass')}: <strong>{sheetData?.class_name || selectedClassName}</strong>
                     {formattedMonth && <> &mdash; {formattedMonth}</>}
                   </p>
                 )}

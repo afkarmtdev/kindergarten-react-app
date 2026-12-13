@@ -3,12 +3,26 @@ import { mockSupabase, setMockResponse, clearMockResponses } from '../test-utils
 
 mock.module('../db/supabase', () => ({ supabase: mockSupabase }))
 
-import { batchLabel, batchOn, loadEnrolmentSpans, type EnrolmentSpan } from './enrolments'
+import {
+  batchLabel,
+  batchOn,
+  feeInBatch,
+  inBatchDuring,
+  loadEnrolmentSpans,
+  type EnrolmentSpan,
+} from './enrolments'
 
 beforeEach(() => clearMockResponses())
 
-const span = (started_on: string, class_name: string, created_at = started_on): EnrolmentSpan => ({
+const span = (
+  started_on: string,
+  class_name: string,
+  created_at = started_on,
+  ended_on: string | null = null
+): EnrolmentSpan => ({
+  class_id: class_name.toLowerCase(),
   started_on,
+  ended_on,
   created_at,
   class_name,
   academic_year: started_on.slice(0, 4),
@@ -44,6 +58,49 @@ describe('batchOn', () => {
   })
 })
 
+describe('feeInBatch', () => {
+  const spans = [span('2026-01-05', 'Rose', '2026-01-05', '2026-06-15'), span('2026-06-15', 'Lily')]
+
+  test('a fee goes to the batch the student was in on its day', () => {
+    expect(feeInBatch(spans, 'rose', '2026-06-01', 'lily')).toBe(true)
+    expect(feeInBatch(spans, 'lily', '2026-06-01', 'lily')).toBe(false)
+    expect(feeInBatch(spans, 'lily', '2026-06-15', 'lily')).toBe(true)
+  })
+
+  test('no history: the current class', () => {
+    expect(feeInBatch([], 'rose', '2026-06-01', 'rose')).toBe(true)
+    expect(feeInBatch([], 'rose', '2026-06-01', null)).toBe(false)
+  })
+})
+
+describe('inBatchDuring', () => {
+  const moved = [span('2026-01-05', 'Rose', '2026-01-05', '2026-06-15'), span('2026-06-15', 'Lily')]
+
+  test('a student who moved mid-month is on both sheets that month', () => {
+    expect(inBatchDuring(moved, 'rose', '2026-06-01', '2026-06-30', 'lily')).toBe(true)
+    expect(inBatchDuring(moved, 'lily', '2026-06-01', '2026-06-30', 'lily')).toBe(true)
+  })
+
+  test('only on the new sheet the months after', () => {
+    expect(inBatchDuring(moved, 'rose', '2026-07-01', '2026-07-31', 'lily')).toBe(false)
+    expect(inBatchDuring(moved, 'lily', '2026-07-01', '2026-07-31', 'lily')).toBe(true)
+  })
+
+  test('not before the stay began', () => {
+    expect(inBatchDuring(moved, 'lily', '2026-05-01', '2026-05-31', 'lily')).toBe(false)
+  })
+
+  test('a stay that ended on the first day of the month does not count', () => {
+    const left = [span('2026-01-05', 'Rose', '2026-01-05', '2026-07-01')]
+    expect(inBatchDuring(left, 'rose', '2026-07-01', '2026-07-31', 'rose')).toBe(false)
+  })
+
+  test('no history: the current class', () => {
+    expect(inBatchDuring([], 'rose', '2026-07-01', '2026-07-31', 'rose')).toBe(true)
+    expect(inBatchDuring([], 'rose', '2026-07-01', '2026-07-31', 'lily')).toBe(false)
+  })
+})
+
 describe('batchLabel', () => {
   test('name and year, or null', () => {
     expect(batchLabel(span('2026-01-05', 'Rose'))).toBe('Rose (2026)')
@@ -58,7 +115,9 @@ describe('loadEnrolmentSpans', () => {
       data: [
         {
           student_id: 's1',
+          class_id: 'c-rose',
           started_on: '2026-01-05',
+          ended_on: '2027-01-04',
           created_at: '2026-01-05T00:00:00Z',
           classrooms: { name: 'Rose', academic_year: '2026' },
         },
@@ -80,6 +139,8 @@ describe('loadEnrolmentSpans', () => {
 
     const spans = await loadEnrolmentSpans(['s1', 's2', 's1'])
     expect(spans.get('s1')?.map((s) => s.class_name)).toEqual(['Rose', 'Lily'])
+    expect(spans.get('s1')?.[0]).toMatchObject({ class_id: 'c-rose', ended_on: '2027-01-04' })
+    expect(spans.get('s1')?.[1]).toMatchObject({ class_id: null, ended_on: null })
     expect(spans.get('s2')?.[0].class_name).toBeNull()
   })
 

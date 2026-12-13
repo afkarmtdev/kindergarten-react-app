@@ -56,12 +56,13 @@ One `fee_records` row is one charge to one student. Read before touching the Fee
 
 ## Open issues
 
-- The fee class sheet and the annual report still group by the student's current class (see `/classes`, Open issues).
+- The Fees list class filter still means the current class (see `/classes`, Open issues).
 - No bulk "record payment".
 
 ---
 
 ## Change log
 
+- 2026-12-13: Class sheet and monthly report group by the batch on the fee's due date (see `/classes`).
 - 2026-12-13: Fee plans converted from a card grid to the data table and an entry page: sort, type filter, CSV export, bulk delete, `GET /fee-plans/:id`. Popup form removed.
 - 2026-12-13: Converted to the data table and entry page: sort, status tabs, CSV export from the table, bulk delete of unpaid records, month totals, row menu on desktop and phones. Popup form removed; header buttons folded into a Reports menu.
