@@ -85,3 +85,4 @@ Show `git log --oneline -3` and confirm all three pushes with their `old..new` r
 - `git pull` on `develop` / `main` before merging is mandatory; other people push there.
 - Version bump is always its own commit, after the feature commit, matching the history.
 - The `main-backup` remote branch is not part of this flow; leave it alone.
+- **Work already committed on `main`, with `develop` ahead on its own commits** (happened 2026-12-13): ask first, then branch `feat/<name>` from `main`, merge `origin/develop` into it, and only then bump. Merging first means the version files merge cleanly, and the new version goes above develop's. Steps 5 and 6 are then fast-forwards. A `CLAUDE.md` conflict there is usually develop editing the old file map, which now lives in `docs/project-structure.md`: keep main's `CLAUDE.md` and move the line.
