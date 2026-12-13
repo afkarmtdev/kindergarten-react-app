@@ -89,12 +89,95 @@ export interface AttendanceSummary {
   excused: number
 }
 
-// Backend-only
-export interface AdminUser {
+// ─── Permissions ──────────────────────────────────────────────────────────────
+// A role grants view / create / edit / delete per admin module. Superadmin is allowed
+// everywhere and is the only role that sees the Permissions module itself.
+
+export const PERMISSION_ACTIONS = ['view', 'create', 'edit', 'delete'] as const
+export type PermissionAction = (typeof PERMISSION_ACTIONS)[number]
+
+export const PERMISSION_MODULES = [
+  'dashboard',
+  'students',
+  'medical',
+  'portfolio',
+  'classes',
+  'parents',
+  'attendance',
+  'daily_reports',
+  'incidents',
+  'fees',
+  'announcements',
+  'gallery',
+  'art_wall',
+  'testimonials',
+  'inquiries',
+  'careers',
+  'settings',
+] as const
+export type PermissionModule = (typeof PERMISSION_MODULES)[number]
+
+/**
+ * The actions each module has screens for; the rest stay off and greyed out. An endpoint whose
+ * action is not listed here (e.g. DELETE /daily-reports/:id, which no screen calls) is therefore
+ * superadmin-only.
+ */
+export const MODULE_ACTIONS: Record<PermissionModule, readonly PermissionAction[]> = {
+  dashboard: ['view'],
+  students: ['view', 'create', 'edit', 'delete'],
+  medical: ['view', 'edit'],
+  portfolio: ['view', 'create', 'edit'],
+  classes: ['view', 'create', 'edit', 'delete'],
+  parents: ['view', 'edit', 'delete'],
+  attendance: ['view', 'edit'],
+  daily_reports: ['view', 'edit'],
+  incidents: ['view', 'create', 'edit', 'delete'],
+  fees: ['view', 'create', 'edit', 'delete'],
+  announcements: ['view', 'create', 'edit', 'delete'],
+  gallery: ['view', 'create', 'edit', 'delete'],
+  art_wall: ['view', 'create', 'edit', 'delete'],
+  testimonials: ['view', 'create', 'edit', 'delete'],
+  inquiries: ['view', 'edit'],
+  careers: ['view', 'create', 'edit', 'delete'],
+  settings: ['view', 'edit'],
+}
+
+export type ModuleGrant = Record<PermissionAction, boolean>
+export type PermissionMap = Record<PermissionModule, ModuleGrant>
+
+export type SystemRoleKey = 'superadmin' | 'teacher' | 'staff'
+
+export interface Role extends AuditFields {
+  id: string
+  /** Set on the three built-in roles, null on custom ones. */
+  key: SystemRoleKey | null
+  name: string
+  description: string | null
+  is_system: boolean
+  created_at: string
+  permissions: PermissionMap
+  staff_count: number
+}
+
+export type StaffStatus = 'active' | 'invited' | 'no_access'
+
+/** A Supabase Auth login merged with its staff_accounts row. */
+export interface StaffAccount {
   id: string
   email: string
-  full_name: string
-  role: 'superadmin' | 'teacher' | 'staff'
+  full_name: string | null
+  role_id: string | null
+  role_name: string | null
+  status: StaffStatus
+  last_sign_in_at: string | null
+  created_at: string
+}
+
+/** What the signed-in admin may do, from GET /api/access/me. */
+export interface StaffAccess {
+  role: { id: string; name: string; key: SystemRoleKey | null } | null
+  is_superadmin: boolean
+  permissions: PermissionMap
 }
 
 // ─── Document Numbering ───────────────────────────────────────────────────────
