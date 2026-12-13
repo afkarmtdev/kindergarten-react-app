@@ -271,8 +271,8 @@ export const translations = {
     // Admin — Art Wall
     artWall: 'Art Wall',
     artWallSubtitle: 'Pin board of student artwork',
-    addArtwork: 'Add Artwork',
-    editArtwork: 'Edit Artwork',
+    addArtwork: 'Add artwork',
+    editArtwork: 'Edit artwork',
     noArtwork: 'No artwork yet',
     addFirstArtwork: 'Pin the first masterpiece!',
     artworkDate: 'Artwork Date',
@@ -1518,6 +1518,42 @@ export const translations = {
     gallerySiteSection: 'On the website',
     gallerySiteHelp:
       'A hidden photo stays here but leaves the website. Lower numbers show first; phones show the first 6, and with no school video the first one also fills the top of the page.',
+    // Art wall table and entry page
+    artTotal: '{n} artworks',
+    newArtwork: 'New artwork',
+    searchArtwork: 'Search caption or artist...',
+    artColumn: 'Artwork',
+    artNoCaption: 'No caption',
+    artCaption: 'Caption',
+    artDrawnOn: 'Drawn on',
+    artOrder: 'Display order',
+    artOrderShort: 'Order',
+    artVisible: 'Visible on website',
+    artAdded: 'Added',
+    artPhotoLink: 'Photo link',
+    artFormerStudent: 'Not linked to a student record',
+    artDelete: 'Delete artwork',
+    artNotFound: 'Artwork not found',
+    backToArtWall: 'Back to art wall',
+    artPhotoHelp:
+      'A photo of the piece. You crop it square before upload, the frame the cork board shows it in.',
+    artPhotoRequired: 'Upload a photo of the artwork',
+    artAboutSection: 'About it',
+    artAboutHelp:
+      'What it is, who made it and when. All optional; the website prints them on the card.',
+    artChangeArtist: 'Change',
+    artArtistHelp:
+      'Type two letters of a name. Leave it empty when the artist should not be named.',
+    artWallSection: 'On the wall',
+    artWallHelp:
+      'A hidden piece stays here but leaves the website. Lower numbers pin first; equal numbers pin newest first.',
+    artTilt: 'Tilt',
+    artTiltAuto: 'Auto',
+    artTiltManual: 'Set by hand',
+    artTiltAngle: 'Angle',
+    artTiltHelp: 'Auto gives each card its own small tilt, up to 3 degrees either way.',
+    artPreview: 'How it hangs on the website',
+    artPreviewEmpty: 'Upload a photo to see the card.',
   },
 
   ms: {
@@ -1794,8 +1830,8 @@ export const translations = {
     // Admin — Art Wall
     artWall: 'Galeri Seni',
     artWallSubtitle: 'Papan pin karya seni pelajar',
-    addArtwork: 'Tambah Karya Seni',
-    editArtwork: 'Sunting Karya Seni',
+    addArtwork: 'Tambah karya seni',
+    editArtwork: 'Sunting karya seni',
     noArtwork: 'Belum ada karya seni',
     addFirstArtwork: 'Sematkan karya pertama!',
     artworkDate: 'Tarikh Karya',
@@ -3054,6 +3090,42 @@ export const translations = {
     gallerySiteSection: 'Di laman web',
     gallerySiteHelp:
       'Foto yang disembunyikan kekal di sini tetapi tidak dipaparkan di laman web. Nombor lebih kecil dipaparkan dahulu; telefon memaparkan 6 yang pertama, dan tanpa video sekolah foto pertama juga mengisi bahagian atas halaman.',
+    // Art wall table and entry page
+    artTotal: '{n} karya seni',
+    newArtwork: 'Karya seni baharu',
+    searchArtwork: 'Cari kapsyen atau pelukis...',
+    artColumn: 'Karya seni',
+    artNoCaption: 'Tiada kapsyen',
+    artCaption: 'Kapsyen',
+    artDrawnOn: 'Dilukis pada',
+    artOrder: 'Susunan paparan',
+    artOrderShort: 'Susunan',
+    artVisible: 'Papar di laman web',
+    artAdded: 'Ditambah',
+    artPhotoLink: 'Pautan foto',
+    artFormerStudent: 'Tidak dipautkan ke rekod pelajar',
+    artDelete: 'Padam karya seni',
+    artNotFound: 'Karya seni tidak dijumpai',
+    backToArtWall: 'Kembali ke galeri seni',
+    artPhotoHelp:
+      'Foto karya itu. Anda memangkasnya segi empat sama sebelum muat naik, bingkai yang dipaparkan di papan gabus.',
+    artPhotoRequired: 'Muat naik foto karya seni',
+    artAboutSection: 'Tentang karya',
+    artAboutHelp:
+      'Apa karya itu, siapa pelukisnya dan bila. Semuanya pilihan; laman web mencetaknya pada kad.',
+    artChangeArtist: 'Tukar',
+    artArtistHelp: 'Taip dua huruf nama. Biarkan kosong jika pelukis tidak perlu dinamakan.',
+    artWallSection: 'Di papan',
+    artWallHelp:
+      'Karya yang disembunyikan kekal di sini tetapi tidak dipaparkan di laman web. Nombor lebih kecil disemat dahulu; nombor sama disemat yang terbaharu dahulu.',
+    artTilt: 'Kecondongan',
+    artTiltAuto: 'Auto',
+    artTiltManual: 'Tetapkan sendiri',
+    artTiltAngle: 'Sudut',
+    artTiltHelp:
+      'Auto memberi setiap kad kecondongan kecil tersendiri, hingga 3 darjah ke kiri atau kanan.',
+    artPreview: 'Rupanya di laman web',
+    artPreviewEmpty: 'Muat naik foto untuk melihat kad.',
   },
 } as const
 

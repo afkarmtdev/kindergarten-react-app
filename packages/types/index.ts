@@ -533,8 +533,9 @@ export interface AnnualReportResponse {
 export interface ArtWallItem extends AuditFields {
   id: string
   photo_url: string
-  caption?: string
+  caption?: string | null
   student_id?: string | null
+  /** Copied from the student when picked; kept if the student record goes */
   student_name?: string | null
   artwork_date?: string | null
   display_order: number

@@ -17,7 +17,7 @@ kindergarten-app/
 │       │   ├── documentNumbering.ts # GET/PUT /api/document-numbering/:type; exports generateNextNumber()
 │       │   ├── fees.ts              # CRUD for fee_plans + fee_records; /payment, /generate, /export, /summary; report endpoints (class-sheet, monthly-report, annual-report)
 │       │   ├── testimonials.ts      # List (?search, visibility shown|hidden, sort, order; limit up to 100), CRUD, /bulk-delete, /bulk-visibility; display order first, newest next
-│       │   ├── artWall.ts           # CRUD + /by-student/:studentId; public endpoint in index.ts
+│       │   ├── artWall.ts           # List (?search, visibility, sort, order; limit up to 100), /by-student/:studentId, CRUD (copies the artist name), /bulk-delete, /bulk-visibility; public endpoint in index.ts
 │       │   ├── parents.ts           # CRUD + paginated GET (?search, portal, sort, order), POST /bulk-delete, link/unlink students, access code, PIN, portal access management
 │       │   ├── inquiries.ts         # Public POST (rate-limited 5/IP/10min) — enrollment enquiries
 │       │   ├── inquiriesAdmin.ts    # Admin list (sort, filters), one, create, update, delete, PUT /:id/status, POST /bulk-status and /bulk-delete
@@ -111,14 +111,15 @@ kindergarten-app/
 │       │   │       ├── StudentInfoCard.tsx        # Photo, name, class, parent contact, quick stats
 │       │   │       ├── AttendanceHistoryTable.tsx # Paginated history with status badges
 │       │   │       ├── AttendanceHeatmap.tsx      # Calendar heatmap visualization
-│       │   │       ├── StudentArtwork.tsx         # Mini art gallery on student profile
+│       │   │       ├── StudentArtwork.tsx         # Mini cork board on student profile + Add artwork (/admin/art-wall/new?student=)
 │       │   │       ├── PortalAccessCard.tsx       # Parent access code/PIN management
 │       │   │       └── StudentTimeline.tsx        # Paginated activity timeline (cursor-based, 6 data sources)
 │       │   ├── art-wall/
-│       │   │   ├── ArtWallPage.tsx     # Cork board grid, search, pagination
-│       │   │   ├── constants.ts        # getRotation(), getPushpinColor(), PUSHPIN_COLORS
-│       │   │   └── components/
-│       │   │       └── ArtworkCard.tsx  # Pinned artwork card with pushpin + rotation
+│       │   │   ├── ArtWallPage.tsx     # DataTable: square thumbnail opens the lightbox, artist links to the profile, Shown/Hidden tabs, inline and bulk show/hide, export, bulk delete
+│       │   │   ├── useArtWallColumns.tsx # Columns; sort keys match the backend whitelist
+│       │   │   ├── constants.ts        # getRotation(), getPushpinColor(), PUSHPIN_COLORS, CORK_STYLE(_DARK)
+│       │   │   └── components/         # Table parts (ArtworkThumb, ArtworkCaptionCell, ArtistCell, ArtworkMobileRow, ArtworkRowActions) + cork board parts shared with the website (ArtworkCard, ArtworkCardSkeleton, ArtworkLightbox)
+│       │   ├── art-wall-form/          # ArtWallFormPage (/admin/art-wall/new, /:id/edit) + components/ArtworkWallPreview (tilt preview)
 │       │   ├── fees/
 │       │   │   ├── FeesPage.tsx    # Fee records DataTable: status tabs, month and class filters, month totals, payment/receipt/invoice modals
 │       │   │   ├── constants.ts    # STATUS_STYLES, TYPE_STYLES, typeLabel(), formatRM()
@@ -182,7 +183,7 @@ kindergarten-app/
 │       │   ├── feePlansStore.ts      # page, search
 │       │   ├── testimonialsStore.ts  # page, search, visibilityFilter, sort, order
 │       │   ├── dailyReportsStore.ts  # selectedDate, classFilter, page, pendingChanges
-│       │   ├── artWallStore.ts       # page, search
+│       │   ├── artWallStore.ts       # page, search, visibilityFilter, sort, order
 │       │   ├── inquiriesStore.ts     # page, search, statusFilter, dateFrom, dateTo, sort, order
 │       │   └── settingsStore.ts      # darkMode (bool), lang ('en'|'ms'), persisted to localStorage
 │       ├── components/
@@ -209,7 +210,6 @@ kindergarten-app/
 │       │   │   ├── FeeInvoice.tsx         # Printable invoice + overdue notice variant
 │       │   │   ├── EnrollmentLetterView.tsx    # Printable enrollment confirmation letter
 │       │   │   ├── MonthlyCollectionReport.tsx # Printable monthly fee collection summary
-│       │   │   ├── ArtWallModal.tsx       # Add/Edit artwork — photo upload, student picker, caption, date, visibility
 │       │   │   ├── MoodPicker.tsx         # 4-button mood selector (happy/okay/tired/upset) with lucide icons
 │       │   │   ├── PortfolioEntryModal.tsx      # Add/Edit portfolio entry — domain, observation, photo, term, date
 │       │   │   ├── GeneratePortalAccessModal.tsx # Generate access code + set PIN for parent portal; copy-to-clipboard

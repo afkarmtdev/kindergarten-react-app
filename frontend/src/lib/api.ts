@@ -531,15 +531,36 @@ export const portalDataApi = {
 }
 
 export const artWallApi = {
-  getAll: (params: Record<string, unknown> = {}) =>
-    api.get('/art-wall', { params }).then((r) => r.data),
-  getByStudent: (studentId: string, params: Record<string, unknown> = {}) =>
-    api.get(`/art-wall/by-student/${studentId}`, { params }).then((r) => r.data),
-  get: (id: string) => api.get(`/art-wall/${id}`).then((r) => r.data),
+  getAll: (
+    filters: {
+      page?: number
+      limit?: number
+      search?: string
+      /** shown: on the website. hidden: kept but not shown */
+      visibility?: string
+      sort?: string
+      order?: 'asc' | 'desc'
+    } = {}
+  ) =>
+    api
+      .get('/art-wall', { params: filters })
+      .then((r) => r.data as PaginatedResponse<import('@/types').ArtWallItem>),
+  getByStudent: (studentId: string, params: { page?: number; limit?: number } = {}) =>
+    api
+      .get(`/art-wall/by-student/${studentId}`, { params })
+      .then((r) => r.data as PaginatedResponse<import('@/types').ArtWallItem>),
+  getById: (id: string) =>
+    api.get(`/art-wall/${id}`).then((r) => r.data as import('@/types').ArtWallItem),
   create: (data: Record<string, unknown>) => api.post('/art-wall', data).then((r) => r.data),
   update: (id: string, data: Record<string, unknown>) =>
     api.put(`/art-wall/${id}`, data).then((r) => r.data),
   delete: (id: string) => api.delete(`/art-wall/${id}`).then((r) => r.data),
+  bulkDelete: (ids: string[]) =>
+    api.post<{ updated: number }>('/art-wall/bulk-delete', { ids }).then((r) => r.data),
+  bulkVisibility: (ids: string[], isVisible: boolean) =>
+    api
+      .post<{ updated: number }>('/art-wall/bulk-visibility', { ids, is_visible: isVisible })
+      .then((r) => r.data),
   getPublic: (params: { page?: number; limit?: number } = {}) =>
     publicApi.get('/public/art-wall', { params }).then((r) => r.data),
 }

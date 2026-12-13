@@ -98,6 +98,10 @@ const SPECIAL_RULES: Rule[] = [
   rule('POST', '/gallery/bulk-delete', can('gallery', 'delete')),
   rule('POST', '/gallery/bulk-visibility', can('gallery', 'edit')),
 
+  // Art wall: showing or hiding is a change to existing artwork
+  rule('POST', '/art-wall/bulk-delete', can('art_wall', 'delete')),
+  rule('POST', '/art-wall/bulk-visibility', can('art_wall', 'edit')),
+
   // Enquiries
   rule('POST', '/inquiries/bulk-delete', can('inquiries', 'delete')),
   rule('POST', '/inquiries/bulk-status', can('inquiries', 'edit')),

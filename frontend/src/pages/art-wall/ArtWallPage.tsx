@@ -1,195 +1,259 @@
-import { useState, useEffect } from 'react'
-import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query'
+import { useCallback, useEffect, useState } from 'react'
+import { Link } from 'react-router-dom'
+import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { toast } from 'sonner'
-import { Plus, Palette } from 'lucide-react'
+import { Eye, Palette, Plus } from 'lucide-react'
 import { artWallApi } from '@/lib/api'
+import { chunk } from '@/lib/chunk'
+import { fetchAllPages } from '@/lib/fetchAllPages'
 import { useArtWallStore } from '@/store/artWallStore'
-import { Pagination } from '@/components/ui/Pagination'
-import { SearchBar } from '@/components/ui/SearchBar'
-import { EmptyState } from '@/components/ui/Skeletons'
-import { ArtWallModal } from '@/components/admin/ArtWallModal'
-import { ArtworkCard } from './components/ArtworkCard'
-import { ArtworkCardSkeleton } from './components/ArtworkCardSkeleton'
-import { ArtworkLightbox } from './components/ArtworkLightbox'
+import { useTablePrefsStore } from '@/store/tablePrefsStore'
 import { useT } from '@/hooks/useT'
 import { usePageTitle } from '@/hooks/usePageTitle'
+import { useOptimisticRemove } from '@/hooks/useOptimisticRemove'
 import { useCan } from '@/hooks/useAccess'
-import { CORK_STYLE, CORK_STYLE_DARK } from './constants'
-import { useSettingsStore } from '@/store/settingsStore'
+import { SearchBar } from '@/components/ui/SearchBar'
+import { EmptyState } from '@/components/ui/Skeletons'
+import { DeleteDialog } from '@/components/ui/DeleteDialog'
+import { PageHeader } from '@/components/ui/PageHeader'
+import { primaryButton } from '@/components/ui/styles'
+import { DataTable } from '@/components/ui/data-table/DataTable'
+import { StatusTabs } from '@/components/ui/data-table/StatusTabs'
+import { BulkMenu } from '@/components/ui/data-table/BulkMenu'
 import type { ArtWallItem } from '@/types'
+import { useArtWallColumns } from './useArtWallColumns'
+import { ArtworkLightbox } from './components/ArtworkLightbox'
+import { ArtworkMobileRow } from './components/ArtworkMobileRow'
+import { ArtworkRowActions } from './components/ArtworkRowActions'
 
-const LIMIT = 12
+const TABLE_ID = 'art-wall'
+const DEFAULT_LIMIT = 20
+const BULK_LIMIT = 100
 
 export function ArtWallPage() {
   usePageTitle('Art Wall')
   const t = useT()
   const can = useCan('art_wall')
+  const canStudents = useCan('students')
   const queryClient = useQueryClient()
-  const darkMode = useSettingsStore((s) => s.darkMode)
-  const { page, search, setPage, setSearch } = useArtWallStore()
+  const {
+    page,
+    search,
+    visibilityFilter,
+    sort,
+    order,
+    setPage,
+    setSearch,
+    setVisibilityFilter,
+    setSort,
+  } = useArtWallStore()
+  const limit = useTablePrefsStore((s) => s.limits[TABLE_ID] ?? DEFAULT_LIMIT)
 
-  const [modalOpen, setModalOpen] = useState(false)
-  const [editingItem, setEditingItem] = useState<ArtWallItem | null>(null)
-  const [lightboxId, setLightboxId] = useState<string | null>(null)
+  const [deleting, setDeleting] = useState<ArtWallItem | null>(null)
+  // The artwork open in the lightbox; its arrows step through the rows on this page
+  const [viewingId, setViewingId] = useState<string | null>(null)
+
+  const filters = { search, visibility: visibilityFilter, sort, order }
 
   const { data, isLoading, isFetching } = useQuery({
-    queryKey: ['art-wall', { page, limit: LIMIT, search }],
-    queryFn: () => artWallApi.getAll({ page, limit: LIMIT, search }),
-    placeholderData: (prev: unknown) => prev,
+    queryKey: ['art-wall', { page, limit, ...filters }],
+    queryFn: () => artWallApi.getAll({ page, limit, ...filters }),
+    placeholderData: (prev) => prev,
     staleTime: 30_000,
   })
-
-  const deleteMutation = useMutation({
-    mutationFn: artWallApi.delete,
-    onMutate: async (id: string) => {
-      await queryClient.cancelQueries({ queryKey: ['art-wall'] })
-      const snapshot = queryClient.getQueriesData<{
-        data: { id: string }[]
-        meta: { total: number }
-      }>({ queryKey: ['art-wall'] })
-      queryClient.setQueriesData<{ data: { id: string }[]; meta: { total: number } }>(
-        { queryKey: ['art-wall'] },
-        (old) =>
-          old?.data
-            ? {
-                ...old,
-                data: old.data.filter((item) => item.id !== id),
-                meta: { ...old.meta, total: Math.max(0, (old.meta?.total ?? 1) - 1) },
-              }
-            : old
-      )
-      return { snapshot }
-    },
-    onSuccess: () => {
-      toast.success('Artwork removed')
-    },
-    onError: (_err, _id, ctx) => {
-      ctx?.snapshot?.forEach(([key, data]) => queryClient.setQueryData(key, data))
-      toast.error('Failed to remove artwork. Please try again.')
-    },
-    onSettled: () => {
-      queryClient.invalidateQueries({ queryKey: ['art-wall'] })
-    },
-  })
-
   const items = data?.data ?? []
   const meta = data?.meta
 
+  // Warm the next page so paging feels instant
   useEffect(() => {
     if (data && page < data.meta.totalPages) {
+      const next = { page: page + 1, limit, search, visibility: visibilityFilter, sort, order }
       queryClient.prefetchQuery({
-        queryKey: ['art-wall', { page: page + 1, limit: LIMIT, search }],
-        queryFn: () => artWallApi.getAll({ page: page + 1, limit: LIMIT, search }),
+        queryKey: ['art-wall', next],
+        queryFn: () => artWallApi.getAll(next),
         staleTime: 30_000,
       })
     }
-  }, [data, page, search, queryClient])
+  }, [data, page, limit, search, visibilityFilter, sort, order, queryClient])
 
-  const openAdd = () => {
-    setEditingItem(null)
-    setModalOpen(true)
+  const invalidateAll = () => {
+    queryClient.invalidateQueries({ queryKey: ['art-wall'] })
+    queryClient.invalidateQueries({ queryKey: ['art-wall-public'] })
+    queryClient.invalidateQueries({ queryKey: ['art-wall-student'] })
   }
-  const openEdit = (item: ArtWallItem) => {
-    setEditingItem(item)
-    setModalOpen(true)
-  }
-  const closeModal = () => {
-    setModalOpen(false)
-    setEditingItem(null)
-  }
+
+  const { mutate: setVisible } = useMutation({
+    mutationFn: async ({ ids, visible }: { ids: string[]; visible: boolean }) => {
+      if (ids.length === 1) {
+        await artWallApi.update(ids[0], { is_visible: visible })
+        return 1
+      }
+      let updated = 0
+      for (const group of chunk(ids, BULK_LIMIT)) {
+        updated += (await artWallApi.bulkVisibility(group, visible)).updated
+      }
+      return updated
+    },
+    onSuccess: (updated, { visible }) => {
+      if (updated === 1) toast.success(visible ? 'Artwork shown' : 'Artwork hidden')
+      else toast.success(`${updated} artworks ${visible ? 'shown' : 'hidden'}`)
+    },
+    onError: () => {
+      toast.error('Failed to update artwork. Please try again.')
+    },
+    onSettled: invalidateAll,
+  })
+
+  const toggleVisible = useCallback(
+    (r: ArtWallItem) => setVisible({ ids: [r.id], visible: !r.is_visible }),
+    [setVisible]
+  )
+  const openPhoto = useCallback((r: ArtWallItem) => setViewingId(r.id), [])
+  const columns = useArtWallColumns({
+    canEdit: can.edit,
+    canViewStudents: canStudents.view,
+    onOpenPhoto: openPhoto,
+    onToggleVisible: can.edit ? toggleVisible : undefined,
+  })
+
+  const remove = useOptimisticRemove({
+    queryKey: ['art-wall'],
+    remove: async (ids) => {
+      if (ids.length === 1) return artWallApi.delete(ids[0])
+      for (const group of chunk(ids, BULK_LIMIT)) await artWallApi.bulkDelete(group)
+    },
+    successMessage: (n) => (n === 1 ? 'Artwork removed' : `${n} artworks removed`),
+    errorMessage: 'Failed to remove artwork. Please try again.',
+    alsoInvalidate: [['art-wall-public'], ['art-wall-student']],
+  })
+
+  const fetchAll = () =>
+    fetchAllPages((p, l) => artWallApi.getAll({ ...filters, page: p, limit: l }))
+
+  const hasActions = can.edit || can.delete
+
+  const actions = (r: ArtWallItem, variant: 'table' | 'menu') => (
+    <ArtworkRowActions
+      item={r}
+      variant={variant}
+      canEdit={can.edit}
+      onToggleVisible={can.edit ? toggleVisible : undefined}
+      onDelete={can.delete ? setDeleting : undefined}
+    />
+  )
 
   return (
-    <div className="p-4 md:p-8">
-      {/* Header */}
-      <div className="flex flex-col gap-4 md:flex-row md:items-center md:justify-between mb-6">
-        <div>
-          <h1 className="text-2xl md:text-3xl font-fun font-bold text-gray-900 dark:text-gray-100">
-            {t('artWall')}
-          </h1>
-          <p className="text-gray-500 dark:text-gray-400 mt-0.5 text-sm">
-            {meta ? `${meta.total} artworks` : t('loading')}
-          </p>
-        </div>
-        {can.create && (
-          <button
-            onClick={openAdd}
-            className="flex items-center justify-center gap-2 bg-kinder-orange text-white px-5 py-2.5 rounded-xl font-semibold hover:bg-orange-600 transition-colors w-full md:w-auto"
-          >
-            <Plus size={18} />
-            {t('addArtwork')}
-          </button>
-        )}
-      </div>
+    <div className="p-4 md:p-8 space-y-5">
+      <PageHeader
+        group={t('content')}
+        title={t('artWall')}
+        subtitle={meta ? t('artTotal', { n: meta.total }) : t('loading')}
+        actions={
+          can.create ? (
+            <Link to="/admin/art-wall/new" className={`${primaryButton} flex-1 md:flex-none`}>
+              <Plus size={16} />
+              {t('newArtwork')}
+            </Link>
+          ) : undefined
+        }
+      />
 
-      {/* Search */}
-      <div className="mb-6 w-full md:w-72">
-        <SearchBar value={search} onChange={setSearch} placeholder="Search by caption..." />
-      </div>
-
-      {/* Cork board container */}
-      <div
-        className="bg-amber-100/80 dark:bg-amber-950/40 rounded-3xl p-6 md:p-8 border border-amber-300/60 dark:border-amber-800/30"
-        style={darkMode ? CORK_STYLE_DARK : CORK_STYLE}
-      >
-        <div
-          className={`transition-opacity duration-200 ${isFetching && !isLoading ? 'opacity-60' : 'opacity-100'}`}
-        >
-          {isLoading ? (
-            <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-4 gap-4 md:gap-6 pt-8">
-              {Array.from({ length: LIMIT }).map((_, i) => (
-                <ArtworkCardSkeleton key={i} design="polaroid" size="lg" index={i} />
-              ))}
-            </div>
-          ) : items.length === 0 ? (
-            <EmptyState
-              icon={Palette}
-              title={t('noArtwork')}
-              subtitle={
-                search
-                  ? t('noResultsFor', { q: search })
-                  : can.create
-                    ? t('addFirstArtwork')
-                    : undefined
-              }
+      <DataTable
+        tableId={TABLE_ID}
+        columns={columns}
+        rows={items}
+        isLoading={isLoading}
+        isFetching={isFetching}
+        sort={{ key: sort, order }}
+        onSortChange={(s) => setSort(s.key, s.order)}
+        page={page}
+        totalPages={meta?.totalPages ?? 0}
+        total={meta?.total ?? 0}
+        limit={limit}
+        limitOptions={[10, 20, 50, 100]}
+        onPageChange={setPage}
+        selectionKey={JSON.stringify(filters)}
+        // Hidden from the website
+        rowClassName={(r) => (r.is_visible ? '' : 'opacity-60')}
+        tabs={
+          <StatusTabs
+            tabs={[
+              { value: '', label: t('all') },
+              { value: 'shown', label: t('visibilityShown') },
+              { value: 'hidden', label: t('visibilityHidden') },
+            ]}
+            value={visibilityFilter}
+            onChange={setVisibilityFilter}
+            count={meta?.total}
+          />
+        }
+        filters={
+          <div className="w-full md:w-72">
+            <SearchBar
+              compact
+              value={search}
+              onChange={setSearch}
+              placeholder={t('searchArtwork')}
             />
-          ) : (
-            <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-4 gap-4 md:gap-6">
-              {items.map((item: ArtWallItem) => (
-                <ArtworkCard
-                  key={item.id}
-                  item={item}
-                  design="polaroid"
-                  size="lg"
-                  onEdit={can.edit ? openEdit : undefined}
-                  onDelete={can.delete ? (item) => deleteMutation.mutate(item.id) : undefined}
-                  onView={(item) => setLightboxId(item.id)}
+          </div>
+        }
+        rowActions={hasActions ? (r) => actions(r, 'table') : undefined}
+        mobileRow={(r) => (
+          <ArtworkMobileRow item={r} canEdit={can.edit} onOpen={() => openPhoto(r)} />
+        )}
+        mobileActions={hasActions ? (r) => actions(r, 'menu') : undefined}
+        emptyState={
+          <EmptyState
+            icon={Palette}
+            title={t('noArtwork')}
+            subtitle={
+              search
+                ? t('noResultsFor', { q: search })
+                : can.create && !visibilityFilter
+                  ? t('addFirstArtwork')
+                  : ''
+            }
+          />
+        }
+        fetchAll={fetchAll}
+        exportName="art-wall"
+        onBulkDelete={can.delete ? (ids) => remove.mutate(ids) : undefined}
+        bulkActions={
+          can.edit
+            ? ({ getIds, clear }) => (
+                <BulkMenu
+                  icon={Eye}
+                  label={t('visibilityMenu')}
+                  options={[
+                    { value: 'show', label: t('visibilityShow') },
+                    { value: 'hide', label: t('visibilityHide') },
+                  ]}
+                  onSelect={async (value) => {
+                    const ids = await getIds()
+                    clear()
+                    setVisible({ ids, visible: value === 'show' })
+                  }}
                 />
-              ))}
-            </div>
-          )}
-        </div>
-      </div>
+              )
+            : undefined
+        }
+      />
 
-      {/* Pagination */}
-      {meta && meta.totalPages > 1 && (
-        <Pagination
-          page={page}
-          totalPages={meta.totalPages}
-          total={meta.total}
-          limit={LIMIT}
-          onPageChange={setPage}
-        />
-      )}
-
-      {/* Modal */}
-      <ArtWallModal show={modalOpen} onClose={closeModal} editingItem={editingItem} />
-
-      {/* Lightbox */}
       <ArtworkLightbox
         items={items}
-        activeId={lightboxId}
-        onClose={() => setLightboxId(null)}
-        onNavigate={setLightboxId}
+        activeId={viewingId}
+        onClose={() => setViewingId(null)}
+        onNavigate={setViewingId}
+      />
+      <DeleteDialog
+        show={!!deleting}
+        itemName={deleting?.caption || undefined}
+        onConfirm={() => {
+          const id = deleting?.id
+          setDeleting(null)
+          if (id) remove.mutate([id])
+        }}
+        onCancel={() => setDeleting(null)}
       />
     </div>
   )

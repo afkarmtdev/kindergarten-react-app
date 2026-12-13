@@ -1,170 +1,61 @@
-TRIGGER when: user mentions Art Wall, artwork, pin board, cork board, student artwork, ArtworkCard, ArtWallPage, ArtWallModal, pushpin, or asks to add, modify, or fix the art wall feature.
+TRIGGER when: user mentions Art Wall, artwork, pin board, cork board, student artwork, ArtWallPage, ArtWallFormPage, ArtworkCard, ArtworkLightbox, StudentArtwork, pushpin, tilt, the artwork-photos bucket, routes/artWall.ts, artWallApi, artWallStore, the art_wall table, or `/admin/art-wall`.
 
-# art-wall — Art Wall Pin Board
+# art-wall — Art wall list, entry page and cork board
 
-A cork board-style page where teachers pin photos of student artwork. Each photo is slightly rotated with colorful pushpins, creating a tactile kindergarten feel.
+An `art_wall` row is one photo of a child's artwork: the photo (required, cropped square), an optional caption, an optional artist (a student), an optional date it was made, a display order, a shown/hidden switch and an optional tilt. Staff manage them in a data table at `/admin/art-wall`; the website pins the shown ones on a cork board ("Our Little Artists"), and each student's profile shows their own. Read before touching any of those, `routes/artWall.ts` or the public read.
 
-## File Map
+---
 
-| File                 | Path                                | Role                                                          |
-| -------------------- | ----------------------------------- | ------------------------------------------------------------- |
-| `ArtWallPage.tsx`    | `pages/art-wall/`                   | Admin page orchestrator — cork board grid, search, pagination |
-| `ArtworkCard.tsx`    | `pages/art-wall/components/`        | Single pinned artwork card with pushpin + rotation            |
-| `constants.ts`       | `pages/art-wall/`                   | `getRotation()`, `getPushpinColor()`, `PUSHPIN_COLORS`        |
-| `ArtWallModal.tsx`   | `components/admin/`                 | Add/edit modal — photo upload, student picker, caption, date  |
-| `StudentArtwork.tsx` | `pages/student-profile/components/` | Mini art gallery on student profile page                      |
-| `artWallStore.ts`    | `store/`                            | Zustand store — page, search                                  |
-| `artWall.ts`         | `backend/src/routes/`               | Backend CRUD + `/by-student/:studentId`                       |
-| `artWall.test.ts`    | `backend/src/routes/`               | Backend integration tests                                     |
+## Files
 
-## Database
+| Layer    | File                                                                   | Role                                                                                                                                                                                                                           |
+| -------- | ---------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| Backend  | `backend/src/routes/artWall.ts`                                        | List, `/by-student/:studentId`, one, create, update (also the show/hide toggle), delete, `/bulk-delete`, `/bulk-visibility`                                                                                                    |
+| Backend  | `backend/src/index.ts` (`/api/public/art-wall`)                        | Landing read: shown ones, display order then newest, paged (8 by default, 24 at most)                                                                                                                                          |
+| Frontend | `frontend/src/pages/art-wall/ArtWallPage.tsx`, `useArtWallColumns.tsx` | DataTable: square thumbnail opens the lightbox, artist links to the profile                                                                                                                                                    |
+| Frontend | `frontend/src/pages/art-wall/components/`                              | Table and phone parts (`ArtworkThumb`, `ArtworkCaptionCell`, `ArtistCell`, `ArtworkMobileRow`, `ArtworkRowActions`) and the cork board parts shared with the website (`ArtworkCard`, `ArtworkCardSkeleton`, `ArtworkLightbox`) |
+| Frontend | `frontend/src/pages/art-wall/constants.ts`                             | `getRotation()`, `getPushpinColor()`, `PUSHPIN_COLORS`, `CORK_STYLE`, `CORK_STYLE_DARK`                                                                                                                                        |
+| Frontend | `frontend/src/pages/art-wall-form/ArtWallFormPage.tsx`                 | Entry page for `/admin/art-wall/new` (optionally `?student=<id>`) and `/:id/edit`                                                                                                                                              |
+| Frontend | `frontend/src/pages/art-wall-form/components/ArtworkWallPreview.tsx`   | Cork patch with the real `ArtworkCard`, so the tilt is seen before saving                                                                                                                                                      |
+| Frontend | `frontend/src/pages/student-profile/components/StudentArtwork.tsx`     | Profile panel: the child's artwork on a mini cork board, plus Add artwork                                                                                                                                                      |
+| Frontend | `frontend/src/store/artWallStore.ts`                                   | page, search, visibility (shown/hidden), sort, order                                                                                                                                                                           |
 
-Table: `art_wall` — see `supabase/migrations/001_initial_schema.sql`
+---
 
-| Column          | Type               | Notes                                                             |
-| --------------- | ------------------ | ----------------------------------------------------------------- |
-| `id`            | uuid PK            |                                                                   |
-| `photo_url`     | text NOT NULL      | Supabase Storage `artwork-photos` bucket                          |
-| `caption`       | text               | Optional, max 500 chars                                           |
-| `student_id`    | uuid FK → students | Nullable, `on delete set null`                                    |
-| `student_name`  | text               | Denormalised at insert time — artwork persists if student deleted |
-| `artwork_date`  | date               | When the art was created (not uploaded)                           |
-| `display_order` | int                | Default 0, ascending sort                                         |
-| `is_visible`    | boolean            | Default true — anon RLS filters on this                           |
-| `created_at`    | timestamptz        |                                                                   |
-| `created_by`    | text               | Audit: user UUID who created                                      |
-| `modified_at`   | timestamptz        | Audit: last update timestamp                                      |
-| `modified_by`   | text               | Audit: user UUID who last updated                                 |
-| `deleted_at`    | timestamptz        | Soft delete: NULL = active, set = deleted                         |
-| `deleted_by`    | text               | Audit: user UUID who soft-deleted                                 |
+## Data flow
 
-RLS: authenticated full CRUD, anon SELECT where `is_visible = true`.
+**List.** `GET /art-wall?search&visibility&sort&order&page&limit` (limit up to 100). Search matches caption and artist through `orIlike`. Sortable: `caption`, `student_name`, `artwork_date`, `display_order`, `is_visible`, `created_at`. Default order is the website's: display order ascending, newest next. Tilt and the photo link are export-only columns.
 
-All CRUD uses audit helpers (`auditCreate`, `auditUpdate`, `auditDelete` from `lib/audit.ts`). DELETE is soft-delete (UPDATE with `auditDelete(c)`). All SELECT queries include `.is('deleted_at', null)`.
+**Artist.** The API never takes `student_name` from the client. A write with `student_id` looks the student up (live only) and copies `full_name` into `student_name`; an unknown student is a 400 `Student not found`; `student_id: null` clears both; leaving `student_id` out keeps both. The entry page sends `student_id` on an edit only when the artist was changed there, so a row whose student record has gone keeps its copied name. The table shows the name as a profile link while `student_id` is set, grey when only the copied name is left.
 
-## Cork Board Design
+**Preview.** The square thumbnail is a button that opens `ArtworkLightbox` (caption, artist, date; arrows step through the current page). The caption beside it is a separate link to the entry page.
 
-**Background texture (CSS only, no images):**
+**Entry page.** Three sections: artwork (photo, required, square crop, no Remove), about it (caption up to 500, artist through `StudentSearchPicker`, drawn-on date up to today), on the wall (Shown/Hidden, display order 0 to 9999, tilt Auto or Set by hand from -15 to 15, and the cork preview). Opened from a student profile (`?student=<id>` with `state.from`) the artist is filled in and Save returns to the profile; "Save and add another" keeps that artist.
 
-```
-bg-amber-50 dark:bg-amber-950/30 rounded-3xl p-6 md:p-8
-border border-amber-200/50 dark:border-amber-800/30
-```
+**Photo files.** Public `artwork-photos` bucket (upload needs art_wall create or edit; delete needs edit or delete). Replaced before saving: deleted at once. The saved photo is deleted only after a save that replaces it; Discard deletes an unsaved upload. Soft deleting a row keeps its photo.
 
-With inline radial-gradient for grain:
+**Cork board (website and profile).** `ArtworkCard` with `design="polaroid"`: white frame, square photo, handwriting caption, artist and date, a pushpin coloured from the id (`getPushpinColor`), tilt `tilt_angle ?? getRotation(id)` (the hash gives -3 to 3 degrees), washi tape on artwork added in the last 7 days, dimmed when hidden. Cork texture is `CORK_STYLE` or `CORK_STYLE_DARK` inline. The landing band is hidden when nothing is shown and loads 8 at a time.
 
-```ts
-style={{
-  backgroundImage: 'radial-gradient(circle, rgba(139,90,43,0.08) 1px, transparent 1px)',
-  backgroundSize: '16px 16px',
-}}
-```
+**Cache keys.** `['art-wall', filters]` (list), `['art-wall-item', id]` (entry page), `['art-wall-student', studentId, page]` (profile), `['art-wall-public']` (website). Saves, toggles and deletes invalidate all four families.
 
-**Grid:** `grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-4 gap-6 md:gap-8`
+---
 
-## Pushpin System
+## Gotchas
 
-Six kinder-\* colors cycled deterministically per item ID:
+- `tilt_angle` null means Auto, not 0: Auto cards on the website each lean their own way. A new artwork's preview uses a placeholder id, so its Auto tilt can differ once saved; Set by hand is exact.
+- `ArtworkCard` still takes `onEdit` and `onDelete` from the old admin cork board; nothing passes them now (the website and profile pass `onView` only).
+- `artwork_date` is a `date`; the API takes `YYYY-MM-DD` only. The student timeline falls back to the upload day when it is empty (see `docs/built-modules.md`).
+- Before 2026-12-13 the popup picked the artist from the first 100 students only, deleted the old photo as soon as a new one was uploaded, and could not clear a caption or date. All fixed; keep `null` and the delete-after-save order.
 
-```
-bg-kinder-orange, bg-kinder-blue, bg-kinder-green,
-bg-kinder-yellow, bg-kinder-purple, bg-kinder-pink
-```
+---
 
-Pushpin element: `w-5 h-5 rounded-full shadow-md border-2 border-white/50 dark:border-gray-700/50` with a `w-1.5 h-1.5 bg-white/50 rounded-full` highlight dot inside.
+## Open issues
 
-Positioned: `absolute -top-2.5 left-1/2 -translate-x-1/2 z-10`
+- `/api/public/art-wall` selects `*` and returns `error.message`: it sends `created_by`, `modified_by` and `deleted_by` user IDs (and `student_id`) to anonymous visitors, against the public endpoint rule. Same fix as the other public reads.
+- A photo uploaded on `/new` and left by closing the tab (not Back or Cancel) stays in storage.
 
-## Rotation
+---
 
-Deterministic from item `id` via hash — NOT stored in DB.
+## Change log
 
-```ts
-function getRotation(id: string): number {
-  let hash = 0
-  for (let i = 0; i < id.length; i++) {
-    hash = (hash << 5) - hash + id.charCodeAt(i)
-    hash |= 0
-  }
-  return (hash % 7) - 3 // range: -3 to +3 degrees
-}
-```
-
-Applied via inline `style={{ transform: rotate(...) }}` on the card wrapper.
-
-Hover effect: `transition-transform duration-200 hover:rotate-0 hover:scale-105` — cards straighten and enlarge on hover.
-
-## ArtworkCard
-
-- Outer div: rotated via inline style, hover straighten effect
-- Pushpin at top center (see above)
-- Photo: `rounded-xl overflow-hidden aspect-[4/3] object-cover`
-- Hidden items: `opacity-50` dim overlay
-- Caption: small text below photo, truncated
-- Student name: pill badge `bg-kinder-blue/10 text-kinder-blue text-xs px-2 py-0.5 rounded-full`
-- Edit/Delete: ghost buttons with `Pencil` and `Trash2` icons
-- Delete: local `showDelete` state + `DeleteDialog` (card-level pattern)
-
-## ArtWallModal
-
-Follows `GalleryModal.tsx` pattern. Fields:
-
-1. Photo upload — required, `artwork-photos` bucket, `compressImage()` before upload
-2. Caption — optional textarea, max 500
-3. Student picker — `<select>` from `studentsApi.getAll({ limit: 100 })`, auto-sets `student_name`
-4. Artwork date — optional date input
-5. Display order — number, default 0
-6. Visible toggle — Eye/EyeOff
-
-Header icon: `Palette` with `bg-kinder-pink/10` circle. Submit button: `bg-kinder-pink`.
-
-Includes: `useDiscardGuard` + `DiscardDialog`, mutation invalidates `['art-wall']`.
-
-## Student Profile Integration
-
-`StudentArtwork.tsx` renders between `AttendanceHeatmap` and `AttendanceHistoryTable` on the student profile page.
-
-- Query: `['art-wall-student', studentId, page]` via `artWallApi.getByStudent()`, 6 per page
-- Mini cork board with same rotation/pushpin treatment
-- Grid: `grid-cols-2 sm:grid-cols-3 gap-4`
-- No edit/delete — admin manages from Art Wall page
-- Local `useState` for pagination (not Zustand)
-- Empty: muted text, not full `EmptyState`
-
-## Landing Page Section
-
-"Our Little Artists" section in `LandingPage.tsx`, between Gallery and Notices.
-
-- Hidden entirely when 0 items (same pattern as testimonials)
-- Query: `['art-wall-public']` via `artWallApi.getPublic()`, staleTime 60s
-- Background: `bg-amber-50 dark:bg-gray-900` with cork texture
-- Masonry layout: `columns-2 md:columns-3 lg:columns-4 gap-5` with `break-inside-avoid mb-5`
-- Up to 8 items, each with rotation + pushpin + hover effect
-- Fade-in animation via `useFadeIn` with staggered delays
-
-## API Endpoints
-
-| Method | Path                                  | Auth | Notes                                          |
-| ------ | ------------------------------------- | ---- | ---------------------------------------------- |
-| GET    | `/api/art-wall`                       | Yes  | Paginated, search by caption/student_name      |
-| GET    | `/api/art-wall/by-student/:studentId` | Yes  | Paginated, for student profile                 |
-| GET    | `/api/art-wall/:id`                   | Yes  | Single item                                    |
-| POST   | `/api/art-wall`                       | Yes  | Create, sanitised, auto-populates student_name |
-| PUT    | `/api/art-wall/:id`                   | Yes  | Update, sanitised                              |
-| DELETE | `/api/art-wall/:id`                   | Yes  | Delete                                         |
-| GET    | `/api/public/art-wall`                | No   | Up to 12 visible items, for landing page       |
-
-## Storage
-
-Bucket: `artwork-photos` (public, Supabase Storage). Images compressed via `compressImage()` before upload (max 1200px, JPEG 0.82).
-
-## Translation Keys
-
-`artWall`, `artWallSubtitle`, `addArtwork`, `editArtwork`, `noArtwork`, `addFirstArtwork`, `artworkDate`, `selectStudent`, `artistName`, `ourLittleArtists`, `artWallLandingSubtitle`, `studentArtwork`
-
-## Registration
-
-- Route: `<Route path="art-wall">` in `App.tsx` (lazy-loaded)
-- Sidebar: `{ to: '/admin/art-wall', icon: Palette, label: t('artWall') }` in `AdminLayout.tsx` (after gallery, before announcements)
-- Backend: `app.route('/api/art-wall', artWall)` after authMiddleware in `index.ts`
-- Public: `app.get('/api/public/art-wall', ...)` before authMiddleware in `index.ts`
+- 2026-12-13: Admin cork board replaced by the data table and entry page: square thumbnail that opens the lightbox, artist column linking to the profile, sort, Shown and Hidden tabs, inline and bulk show/hide, CSV export, bulk delete. Entry page with a searchable artist picker and a live cork preview of the tilt. Add artwork on the student profile. API copies the artist's name itself, checks UUIDs (also on `/by-student`), validates date, order and tilt. Old photo deleted only after a save.

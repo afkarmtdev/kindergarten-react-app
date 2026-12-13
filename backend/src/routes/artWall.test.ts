@@ -5,26 +5,50 @@ mock.module('../db/supabase', () => ({ supabase: mockSupabase }))
 
 import artWall from './artWall'
 
+const ID = '00000000-0000-0000-0000-0000000000e1'
+const OTHER_ID = '00000000-0000-0000-0000-0000000000e2'
+const STUDENT = '00000000-0000-0000-0000-0000000000f1'
+const PHOTO = 'https://x.supabase.co/storage/v1/object/public/artwork-photos/a.jpg'
+
 beforeEach(() => clearMockResponses())
 
-// ── GET / — List art wall items ─────────────────────────────────────────────
+const send = (method: string, path: string, json?: unknown) =>
+  artWall.request(path, {
+    method,
+    headers: { 'Content-Type': 'application/json' },
+    body: json === undefined ? undefined : JSON.stringify(json),
+  })
 
-describe('GET / — list art wall items', () => {
+/** Record the arguments of every call to one query builder method while `run` is awaited */
+async function capture(method: string, run: () => unknown, table = 'art_wall') {
+  const calls: unknown[][] = []
+  const originalFrom = mockSupabase.from
+  mockSupabase.from = (name: string) => {
+    const chain = originalFrom(name)
+    if (name === table) {
+      chain[method] = (...args: unknown[]) => {
+        calls.push(args)
+        return chain
+      }
+    }
+    return chain
+  }
+  try {
+    await run()
+  } finally {
+    mockSupabase.from = originalFrom
+  }
+  return calls
+}
+
+// ── GET / — list ────────────────────────────────────────────────────────────
+
+describe('GET / — list artwork', () => {
   test('returns paginated response', async () => {
     setMockResponse('art_wall', {
       data: [
-        {
-          id: '1',
-          photo_url: 'https://example.com/art1.jpg',
-          caption: 'Sunset painting',
-          is_visible: true,
-        },
-        {
-          id: '2',
-          photo_url: 'https://example.com/art2.jpg',
-          caption: 'Rainbow',
-          is_visible: true,
-        },
+        { id: '1', photo_url: PHOTO, caption: 'Rainbow', student_name: 'Aisyah' },
+        { id: '2', photo_url: PHOTO, caption: 'Dinosaur', student_name: null },
       ],
       error: null,
       count: 2,
@@ -32,256 +56,277 @@ describe('GET / — list art wall items', () => {
 
     const res = await artWall.request('/')
     expect(res.status).toBe(200)
-
     const json = await res.json()
     expect(json.data).toHaveLength(2)
     expect(json.meta.total).toBe(2)
   })
 
-  test('returns empty array when no items', async () => {
-    setMockResponse('art_wall', { data: [], error: null, count: 0 })
-
-    const res = await artWall.request('/')
-    const json = await res.json()
-    expect(json.data).toEqual([])
-  })
-
-  test('returns 500 on database error', async () => {
-    setMockResponse('art_wall', {
-      data: null,
-      error: { message: 'query failed' },
-    })
-
+  test('generic 500 on database error', async () => {
+    setMockResponse('art_wall', { data: null, error: { message: 'connection lost' } })
     const res = await artWall.request('/')
     expect(res.status).toBe(500)
+    expect((await res.json()).error).toBe('Failed to fetch artwork')
   })
-})
 
-// ── Pagination behaviour (default 9, max 50) ────────────────────────────────
+  test('defaults to page 1, limit 20; totalPages rounds up', async () => {
+    setMockResponse('art_wall', { data: [], error: null, count: 21 })
+    const json = await (await artWall.request('/')).json()
+    expect(json.meta).toEqual({ total: 21, page: 1, limit: 20, totalPages: 2 })
+  })
 
-describe('GET / — pagination', () => {
-  test('defaults to page 1, limit 9', async () => {
+  test('accepts 100 rows a page (export and select all) and refuses more', async () => {
     setMockResponse('art_wall', { data: [], error: null, count: 0 })
-
-    const res = await artWall.request('/')
-    const json = await res.json()
-    expect(json.meta.page).toBe(1)
-    expect(json.meta.limit).toBe(9)
-  })
-
-  test('custom page and limit reflected in meta', async () => {
-    setMockResponse('art_wall', { data: [], error: null, count: 20 })
-
-    const res = await artWall.request('/?page=2&limit=5')
-    const json = await res.json()
-    expect(json.meta).toEqual({ total: 20, page: 2, limit: 5, totalPages: 4 })
-  })
-
-  test('totalPages rounds up', async () => {
-    setMockResponse('art_wall', { data: [], error: null, count: 10 })
-
-    const res = await artWall.request('/?limit=9')
-    const json = await res.json()
-    expect(json.meta.totalPages).toBe(2)
-  })
-
-  test('rejects limit above max (50)', async () => {
-    const res = await artWall.request('/?limit=51')
-    expect(res.status).toBe(400)
-  })
-
-  test('rejects page < 1', async () => {
-    const res = await artWall.request('/?page=0')
-    expect(res.status).toBe(400)
+    expect((await artWall.request('/?limit=100')).status).toBe(200)
+    expect((await artWall.request('/?limit=101')).status).toBe(400)
+    expect((await artWall.request('/?page=0')).status).toBe(400)
   })
 })
 
-// ── GET /by-student/:studentId — Filter by student ──────────────────────────
+// ── GET / — sort and filters ────────────────────────────────────────────────
 
-describe('GET /by-student/:studentId — filter by student', () => {
-  test('returns paginated response filtered by student', async () => {
-    setMockResponse('art_wall', {
-      data: [
-        {
-          id: '1',
-          photo_url: 'https://example.com/art1.jpg',
-          student_id: 'stu-1',
-          student_name: 'Ali',
-        },
-      ],
-      error: null,
-      count: 1,
-    })
-
-    const res = await artWall.request('/by-student/stu-1')
-    expect(res.status).toBe(200)
-
-    const json = await res.json()
-    expect(json.data).toHaveLength(1)
-    expect(json.meta.total).toBe(1)
-  })
-
-  test('returns empty when student has no artwork', async () => {
+describe('GET / — sort and filters', () => {
+  test('display order, then newest, unless a column is asked for', async () => {
     setMockResponse('art_wall', { data: [], error: null, count: 0 })
+    const orders = await capture('order', async () => {
+      expect((await artWall.request('/')).status).toBe(200)
+      expect((await artWall.request('/?sort=student_name&order=asc')).status).toBe(200)
+      expect((await artWall.request('/?sort=artwork_date&order=desc')).status).toBe(200)
+    })
+    expect(orders).toEqual([
+      ['display_order', { ascending: true }],
+      ['created_at', { ascending: false }],
+      ['id', { ascending: true }],
+      ['student_name', { ascending: true }],
+      ['id', { ascending: true }],
+      ['artwork_date', { ascending: false }],
+      ['id', { ascending: true }],
+    ])
+  })
 
-    const res = await artWall.request('/by-student/stu-999')
-    const json = await res.json()
-    expect(json.data).toEqual([])
-    expect(json.meta.total).toBe(0)
+  test('sorting by order or by shown keeps newest first inside each group', async () => {
+    setMockResponse('art_wall', { data: [], error: null, count: 0 })
+    const orders = await capture('order', async () => {
+      await artWall.request('/?sort=display_order&order=desc')
+      await artWall.request('/?sort=is_visible&order=asc')
+    })
+    expect(orders).toEqual([
+      ['display_order', { ascending: false }],
+      ['created_at', { ascending: false }],
+      ['id', { ascending: true }],
+      ['is_visible', { ascending: true }],
+      ['created_at', { ascending: false }],
+      ['id', { ascending: true }],
+    ])
+  })
+
+  test('rejects a column that is not whitelisted, and a bad order', async () => {
+    expect((await artWall.request('/?sort=deleted_by')).status).toBe(400)
+    expect((await artWall.request('/?sort=tilt_angle')).status).toBe(400)
+    expect((await artWall.request('/?sort=caption&order=up')).status).toBe(400)
+  })
+
+  test('shown and hidden filter on is_visible; anything else is refused', async () => {
+    setMockResponse('art_wall', { data: [], error: null, count: 0 })
+    const eqs = await capture('eq', async () => {
+      await artWall.request('/?visibility=shown')
+      await artWall.request('/?visibility=hidden')
+      await artWall.request('/?visibility=')
+    })
+    expect(eqs).toEqual([
+      ['is_visible', true],
+      ['is_visible', false],
+    ])
+    expect((await artWall.request('/?visibility=maybe')).status).toBe(400)
+  })
+
+  test('search text with PostgREST reserved characters is quoted, not spliced in', async () => {
+    setMockResponse('art_wall', { data: [], error: null, count: 0 })
+    const ors = await capture('or', () =>
+      artWall.request(`/?search=${encodeURIComponent('Ali, (5)')}`)
+    )
+    expect(ors).toEqual([['caption.ilike."%Ali, (5)%",student_name.ilike."%Ali, (5)%"']])
   })
 })
 
-// ── GET /:id — Single art wall item ─────────────────────────────────────────
+// ── GET /by-student/:studentId ──────────────────────────────────────────────
 
-describe('GET /:id — single art wall item', () => {
-  test('returns the item', async () => {
-    setMockResponse('art_wall', {
-      data: { id: '1', photo_url: 'https://example.com/art.jpg', caption: 'My drawing' },
-      error: null,
+describe('GET /by-student/:studentId — one child', () => {
+  test('filters on the student, website order, 9 a page by default', async () => {
+    setMockResponse('art_wall', { data: [{ id: '1', photo_url: PHOTO }], error: null, count: 1 })
+    const eqs = await capture('eq', async () => {
+      const res = await artWall.request(`/by-student/${STUDENT}`)
+      expect(res.status).toBe(200)
+      const json = await res.json()
+      expect(json.data).toHaveLength(1)
+      expect(json.meta).toEqual({ total: 1, page: 1, limit: 9, totalPages: 1 })
     })
-
-    const res = await artWall.request('/1')
-    expect(res.status).toBe(200)
-    const json = await res.json()
-    expect(json.caption).toBe('My drawing')
+    expect(eqs).toEqual([['student_id', STUDENT]])
   })
 
-  test('returns 404 when not found', async () => {
-    setMockResponse('art_wall', {
-      data: null,
-      error: { message: 'Row not found' },
-    })
-
-    const res = await artWall.request('/bad-id')
-    expect(res.status).toBe(404)
-  })
-})
-
-// ── POST / — Create art wall item ───────────────────────────────────────────
-
-describe('POST / — create art wall item', () => {
-  test('creates item with 201', async () => {
-    setMockResponse('art_wall', {
-      data: {
-        id: 'new-1',
-        photo_url: 'https://example.com/art.jpg',
-        caption: 'Clean',
-        is_visible: true,
-      },
-      error: null,
-    })
-    // students table mock not needed here (no student_id provided)
-
-    const res = await artWall.request('/', {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({
-        photo_url: 'https://example.com/art.jpg',
-        caption: '<b>Bold</b> art',
-      }),
-    })
-
-    expect(res.status).toBe(201)
-  })
-
-  test('sanitises string fields', async () => {
-    setMockResponse('art_wall', {
-      data: {
-        id: 'new-2',
-        photo_url: 'https://example.com/art.jpg',
-        caption: 'Bold art',
-        is_visible: true,
-      },
-      error: null,
-    })
-
-    const res = await artWall.request('/', {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({
-        photo_url: 'https://example.com/art.jpg',
-        caption: '<script>alert("xss")</script>Nice',
-      }),
-    })
-
-    expect(res.status).toBe(201)
-  })
-
-  test('rejects missing photo_url', async () => {
-    const res = await artWall.request('/', {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ caption: 'No photo' }),
-    })
-
-    expect(res.status).toBe(400)
-  })
-
-  test('rejects invalid photo_url (not a URL)', async () => {
-    const res = await artWall.request('/', {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ photo_url: 'not-a-url' }),
-    })
-
-    expect(res.status).toBe(400)
-  })
-})
-
-// ── PUT /:id — Update art wall item ─────────────────────────────────────────
-
-describe('PUT /:id — update art wall item', () => {
-  test('updates and returns item', async () => {
-    setMockResponse('art_wall', {
-      data: { id: '1', caption: 'Updated', is_visible: false },
-      error: null,
-    })
-
-    const res = await artWall.request('/1', {
-      method: 'PUT',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ is_visible: false }),
-    })
-
-    expect(res.status).toBe(200)
-  })
-
-  test('returns 500 on database error', async () => {
-    setMockResponse('art_wall', {
-      data: null,
-      error: { message: 'update failed' },
-    })
-
-    const res = await artWall.request('/1', {
-      method: 'PUT',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ caption: 'Fail' }),
-    })
-
+  test('400 on a bad id, 500 on a database error', async () => {
+    expect((await artWall.request('/by-student/stu-1')).status).toBe(400)
+    setMockResponse('art_wall', { data: null, error: { message: 'secret detail' } })
+    const res = await artWall.request(`/by-student/${STUDENT}`)
     expect(res.status).toBe(500)
+    expect((await res.json()).error).toBe('Failed to fetch artwork')
   })
 })
 
-// ── DELETE /:id — Delete art wall item ──────────────────────────────────────
+// ── One artwork: read, add, change, delete ──────────────────────────────────
 
-describe('DELETE /:id — delete art wall item', () => {
-  test('returns success message', async () => {
+describe('GET, POST, PUT, DELETE one artwork', () => {
+  const body = { photo_url: PHOTO, caption: 'Rainbow butterfly' }
+
+  test('GET /:id returns the artwork, 404 when missing', async () => {
+    setMockResponse('art_wall', { data: { id: ID, ...body }, error: null })
+    const res = await artWall.request(`/${ID}`)
+    expect(res.status).toBe(200)
+    expect((await res.json()).caption).toBe('Rainbow butterfly')
+
+    setMockResponse('art_wall', { data: null, error: { message: 'no rows' } })
+    expect((await artWall.request(`/${ID}`)).status).toBe(404)
+  })
+
+  test('POST creates with 201, shown, order 0, artist untouched when none is picked', async () => {
+    setMockResponse('art_wall', { data: { id: ID, ...body }, error: null })
+    const inserts = await capture('insert', async () => {
+      expect(
+        (await send('POST', '/', { ...body, caption: '<b>Rainbow butterfly</b>' })).status
+      ).toBe(201)
+    })
+    expect(inserts[0][0]).toEqual(
+      expect.objectContaining({ ...body, is_visible: true, display_order: 0 })
+    )
+    expect(inserts[0][0]).not.toHaveProperty('student_id')
+  })
+
+  test('POST copies the picked student name and ignores a name from the client', async () => {
+    setMockResponse('students', { data: { full_name: 'Aisyah binti Ahmad' }, error: null })
+    setMockResponse('art_wall', { data: { id: ID, ...body }, error: null })
+    const inserts = await capture('insert', async () => {
+      const res = await send('POST', '/', { ...body, student_id: STUDENT, student_name: 'Fake' })
+      expect(res.status).toBe(201)
+    })
+    expect(inserts[0][0]).toEqual(
+      expect.objectContaining({ student_id: STUDENT, student_name: 'Aisyah binti Ahmad' })
+    )
+  })
+
+  test('POST refuses a student that cannot be found', async () => {
+    setMockResponse('students', { data: null, error: { message: 'no rows' } })
+    const res = await send('POST', '/', { ...body, student_id: STUDENT })
+    expect(res.status).toBe(400)
+    expect((await res.json()).error).toBe('Student not found')
+  })
+
+  test('POST rejects a missing or bad photo, a long caption, a bad date, order or tilt', async () => {
+    expect((await send('POST', '/', { caption: 'No photo' })).status).toBe(400)
+    expect((await send('POST', '/', { photo_url: 'art.jpg' })).status).toBe(400)
+    expect((await send('POST', '/', { ...body, caption: 'x'.repeat(501) })).status).toBe(400)
+    expect((await send('POST', '/', { ...body, artwork_date: '12/03/2026' })).status).toBe(400)
+    expect((await send('POST', '/', { ...body, display_order: -1 })).status).toBe(400)
+    expect((await send('POST', '/', { ...body, tilt_angle: 16 })).status).toBe(400)
+    expect((await send('POST', '/', { ...body, student_id: 'stu-1' })).status).toBe(400)
+  })
+
+  test('PUT updates part of one; null clears caption, date, tilt and the artist', async () => {
+    setMockResponse('art_wall', { data: { id: ID, ...body, is_visible: false }, error: null })
+    const updates = await capture('update', async () => {
+      const res = await send('PUT', `/${ID}`, {
+        is_visible: false,
+        caption: null,
+        artwork_date: null,
+        tilt_angle: null,
+        student_id: null,
+      })
+      expect(res.status).toBe(200)
+    })
+    expect(updates[0][0]).toEqual(
+      expect.objectContaining({
+        is_visible: false,
+        caption: null,
+        artwork_date: null,
+        tilt_angle: null,
+        student_id: null,
+        student_name: null,
+      })
+    )
+    // A partial update never fills in defaults over what is stored
+    expect(updates[0][0]).not.toHaveProperty('display_order')
+  })
+
+  test('PUT that leaves the artist out keeps the stored name', async () => {
+    setMockResponse('art_wall', { data: { id: ID }, error: null })
+    const updates = await capture('update', () => send('PUT', `/${ID}`, { caption: 'New' }))
+    expect(updates[0][0]).not.toHaveProperty('student_id')
+    expect(updates[0][0]).not.toHaveProperty('student_name')
+  })
+
+  test('PUT refuses to clear the photo', async () => {
+    expect((await send('PUT', `/${ID}`, { photo_url: null })).status).toBe(400)
+  })
+
+  test('DELETE soft deletes', async () => {
     setMockResponse('art_wall', { data: null, error: null })
-
-    const res = await artWall.request('/1', { method: 'DELETE' })
+    const res = await send('DELETE', `/${ID}`)
     expect(res.status).toBe(200)
-
-    const json = await res.json()
-    expect(json.message).toBe('Art wall item deleted')
+    expect((await res.json()).message).toBe('Art wall item deleted')
   })
 
-  test('returns 500 on database error', async () => {
-    setMockResponse('art_wall', {
-      data: null,
-      error: { message: 'delete failed' },
-    })
+  test('generic 500s', async () => {
+    setMockResponse('art_wall', { data: null, error: { message: 'secret detail' } })
+    for (const [method, path, json, message] of [
+      ['POST', '/', body, 'Failed to create artwork'],
+      ['PUT', `/${ID}`, { caption: 'New' }, 'Failed to update artwork'],
+      ['DELETE', `/${ID}`, undefined, 'Failed to delete artwork'],
+    ] as const) {
+      const res = await send(method, path, json)
+      expect(res.status).toBe(500)
+      expect((await res.json()).error).toBe(message)
+    }
+  })
 
-    const res = await artWall.request('/1', { method: 'DELETE' })
-    expect(res.status).toBe(500)
+  test.each([
+    ['GET', '/not-a-uuid'],
+    ['PUT', '/not-a-uuid'],
+    ['DELETE', '/not-a-uuid'],
+  ])('%s %s returns 400', async (method, path) => {
+    const res = await send(method, path, method === 'PUT' ? { caption: 'New' } : undefined)
+    expect(res.status).toBe(400)
+  })
+})
+
+// ── Bulk ────────────────────────────────────────────────────────────────────
+
+describe('POST /bulk-delete and /bulk-visibility', () => {
+  test('both return how many rows changed', async () => {
+    setMockResponse('art_wall', { data: [{ id: ID }, { id: OTHER_ID }], error: null })
+    const del = await send('POST', '/bulk-delete', { ids: [ID, OTHER_ID] })
+    expect(del.status).toBe(200)
+    expect((await del.json()).updated).toBe(2)
+    const vis = await send('POST', '/bulk-visibility', { ids: [ID, OTHER_ID], is_visible: false })
+    expect(vis.status).toBe(200)
+    expect((await vis.json()).updated).toBe(2)
+  })
+
+  test.each([
+    ['/bulk-delete', { ids: [] }],
+    ['/bulk-delete', { ids: ['x'] }],
+    ['/bulk-delete', { ids: Array(101).fill(ID) }],
+    ['/bulk-visibility', { ids: [ID] }],
+    ['/bulk-visibility', { ids: [ID], is_visible: 'no' }],
+    ['/bulk-visibility', { ids: [], is_visible: true }],
+  ])('%s rejects %j', async (path, json) => {
+    expect((await send('POST', path, json)).status).toBe(400)
+  })
+
+  test('generic 500 when the update fails', async () => {
+    setMockResponse('art_wall', { data: null, error: { message: 'secret detail' } })
+    const del = await send('POST', '/bulk-delete', { ids: [ID] })
+    expect(del.status).toBe(500)
+    expect((await del.json()).error).toBe('Failed to delete artwork')
+    const vis = await send('POST', '/bulk-visibility', { ids: [ID], is_visible: true })
+    expect(vis.status).toBe(500)
+    expect((await vis.json()).error).toBe('Failed to update artwork')
   })
 })

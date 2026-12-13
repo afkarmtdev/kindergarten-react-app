@@ -908,41 +908,52 @@ describe('dailyReportsStore', () => {
 })
 
 // ═════════════════════════════════════════════════════════════════════════════
-// artWallStore — page, search
+// artWallStore — page, search, visibility, sort
 // ═════════════════════════════════════════════════════════════════════════════
 
 describe('artWallStore', () => {
   beforeEach(() => useArtWallStore.getState().reset())
 
-  test('defaults: page 1, empty search', () => {
-    const s = useArtWallStore.getState()
-    expect(s.page).toBe(1)
-    expect(s.search).toBe('')
+  test('defaults: page 1, everything shown, website order', () => {
+    expect(useArtWallStore.getState()).toMatchObject({
+      page: 1,
+      search: '',
+      visibilityFilter: '',
+      sort: 'display_order',
+      order: 'asc',
+    })
   })
 
-  test('setSearch resets page to 1', () => {
+  test('setSearch, setVisibilityFilter and setSort reset page to 1', () => {
     useArtWallStore.getState().setPage(4)
     useArtWallStore.getState().setSearch('butterfly')
-    const s = useArtWallStore.getState()
-    expect(s.search).toBe('butterfly')
-    expect(s.page).toBe(1)
+    expect(useArtWallStore.getState()).toMatchObject({ search: 'butterfly', page: 1 })
+    useArtWallStore.getState().setPage(2)
+    useArtWallStore.getState().setVisibilityFilter('hidden')
+    expect(useArtWallStore.getState()).toMatchObject({ visibilityFilter: 'hidden', page: 1 })
+    useArtWallStore.getState().setPage(3)
+    useArtWallStore.getState().setSort('student_name', 'asc')
+    expect(useArtWallStore.getState()).toMatchObject({ sort: 'student_name', page: 1 })
   })
 
   test('setPage preserves search', () => {
     useArtWallStore.getState().setSearch('butterfly')
     useArtWallStore.getState().setPage(3)
-    const s = useArtWallStore.getState()
-    expect(s.page).toBe(3)
-    expect(s.search).toBe('butterfly')
+    expect(useArtWallStore.getState()).toMatchObject({ page: 3, search: 'butterfly' })
   })
 
   test('reset returns to initial state', () => {
-    useArtWallStore.getState().setPage(5)
     useArtWallStore.getState().setSearch('fish')
+    useArtWallStore.getState().setVisibilityFilter('shown')
+    useArtWallStore.getState().setSort('artwork_date', 'desc')
     useArtWallStore.getState().reset()
-    const s = useArtWallStore.getState()
-    expect(s.page).toBe(1)
-    expect(s.search).toBe('')
+    expect(useArtWallStore.getState()).toMatchObject({
+      page: 1,
+      search: '',
+      visibilityFilter: '',
+      sort: 'display_order',
+      order: 'asc',
+    })
   })
 })
 

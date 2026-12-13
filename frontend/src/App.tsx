@@ -99,6 +99,9 @@ const TestimonialsPage = lazy(() =>
 const ArtWallPage = lazy(() =>
   import('@/pages/art-wall/ArtWallPage').then((m) => ({ default: m.ArtWallPage }))
 )
+const ArtWallFormPage = lazy(() =>
+  import('@/pages/art-wall-form/ArtWallFormPage').then((m) => ({ default: m.ArtWallFormPage }))
+)
 const InquiriesPage = lazy(() =>
   import('@/pages/inquiries/InquiriesPage').then((m) => ({ default: m.InquiriesPage }))
 )
@@ -351,6 +354,14 @@ export default function App() {
                 <Route
                   path="art-wall"
                   element={adminPage(<ArtWallPage />, { module: 'art_wall' })}
+                />
+                <Route
+                  path="art-wall/new"
+                  element={adminPage(<ArtWallFormPage />, { module: 'art_wall', action: 'create' })}
+                />
+                <Route
+                  path="art-wall/:id/edit"
+                  element={adminPage(<ArtWallFormPage />, { module: 'art_wall', action: 'edit' })}
                 />
                 <Route
                   path="announcements"

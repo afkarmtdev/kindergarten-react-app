@@ -40,11 +40,11 @@ Admin-managed parent testimonials shown on the landing page carousel.
 
 ## Art Wall
 
-Cork board-style page for pinning student artwork photos. Full implementation details in `/art-wall` skill.
+Photos of student artwork, pinned on the website cork board. Full implementation details in `/art-wall` skill.
 
-- Backend: `backend/src/routes/artWall.ts` — CRUD + `/by-student/:studentId`; public endpoint in `index.ts`
-- Frontend: `pages/art-wall/ArtWallPage.tsx` (cork board grid) + `ArtWallModal` (add/edit) + `ArtworkCard` (rotated card with pushpin)
-- Student profile: `StudentArtwork.tsx` — mini art gallery on `/admin/students/:id`
+- Backend: `backend/src/routes/artWall.ts`: list with sort and visibility filter, `/by-student/:studentId`, CRUD (the API copies the artist name from the student), `/bulk-delete`, `/bulk-visibility`; public endpoint in `index.ts`
+- Frontend: `pages/art-wall/ArtWallPage.tsx` (shared DataTable) + `pages/art-wall-form/ArtWallFormPage.tsx` (entry page with artist picker and a cork preview of the tilt) + `ArtworkCard` (polaroid with pushpin, shared with the website)
+- Student profile: `StudentArtwork.tsx`: mini cork board on `/admin/students/:id`, with Add artwork
 - Landing page: "Our Little Artists" section with masonry layout
 - DB: `art_wall` table — `student_name` denormalised (artwork persists if student deleted)
 - Storage: `artwork-photos` bucket (public)
