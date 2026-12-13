@@ -577,3 +577,46 @@ export const incidentsApi = {
     api.put(`/incidents/${id}`, data).then((r) => r.data),
   delete: (id: string) => api.delete(`/incidents/${id}`).then((r) => r.data),
 }
+
+export const accessApi = {
+  me: () => api.get('/access/me').then((r) => r.data as import('@/types').StaffAccess),
+}
+
+export interface StaffFilters {
+  page?: number
+  limit?: number
+  search?: string
+  role_id?: string
+  status?: import('@/types').StaffStatus | ''
+}
+
+export interface RoleInput {
+  name?: string
+  description?: string | null
+  permissions?: import('@/types').PermissionMap
+}
+
+// Superadmin only (the API answers 403 to every other role)
+export const permissionsApi = {
+  getRoles: () =>
+    api.get('/permissions/roles').then((r) => r.data as PaginatedResponse<import('@/types').Role>),
+  getRole: (id: string) =>
+    api.get(`/permissions/roles/${id}`).then((r) => r.data as import('@/types').Role),
+  createRole: (data: RoleInput) =>
+    api.post('/permissions/roles', data).then((r) => r.data as { id: string }),
+  updateRole: (id: string, data: RoleInput) =>
+    api.put(`/permissions/roles/${id}`, data).then((r) => r.data as { id: string }),
+  deleteRole: (id: string) => api.delete(`/permissions/roles/${id}`).then((r) => r.data),
+  getStaff: (filters: StaffFilters = {}) =>
+    api
+      .get('/permissions/staff', { params: filters })
+      .then((r) => r.data as PaginatedResponse<import('@/types').StaffAccount>),
+  getStaffMember: (id: string) =>
+    api.get(`/permissions/staff/${id}`).then((r) => r.data as import('@/types').StaffAccount),
+  invite: (data: { email: string; full_name: string; role_id: string }) =>
+    api.post('/permissions/staff/invite', data).then((r) => r.data as { id: string; link: string }),
+  updateStaff: (id: string, data: { full_name?: string; role_id?: string | null }) =>
+    api.put(`/permissions/staff/${id}`, data).then((r) => r.data as { id: string }),
+  signInLink: (id: string) =>
+    api.post(`/permissions/staff/${id}/link`).then((r) => r.data as { link: string }),
+}

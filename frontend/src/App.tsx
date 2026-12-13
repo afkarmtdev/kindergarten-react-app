@@ -1,5 +1,5 @@
-import { lazy, Suspense } from 'react'
-import { BrowserRouter, Routes, Route, Navigate } from 'react-router-dom'
+import { lazy, Suspense, type ReactNode } from 'react'
+import { BrowserRouter, Routes, Route } from 'react-router-dom'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { ReactQueryDevtools } from '@tanstack/react-query-devtools'
 import { Toaster } from 'sonner'
@@ -8,6 +8,8 @@ import { ParentAuthProvider } from '@/hooks/useParentAuth'
 import { ProtectedRoute } from '@/components/layout/ProtectedRoute'
 import PortalProtectedRoute from '@/components/portal/PortalProtectedRoute'
 import { AdminLayout } from '@/components/layout/AdminLayout'
+import { AdminHome } from '@/components/layout/AdminHome'
+import { RequireAccess } from '@/components/layout/RequireAccess'
 import { ErrorBoundary } from '@/components/ui/ErrorBoundary'
 import { CuteLoader } from '@/components/ui/Skeletons'
 import { UpdateBanner } from '@/components/ui/UpdateBanner'
@@ -98,8 +100,34 @@ const JobApplicationsPage = lazy(() =>
     default: m.JobApplicationsPage,
   }))
 )
+const PermissionsPage = lazy(() =>
+  import('@/pages/permissions/PermissionsPage').then((m) => ({ default: m.PermissionsPage }))
+)
+const RoleFormPage = lazy(() =>
+  import('@/pages/role-form/RoleFormPage').then((m) => ({ default: m.RoleFormPage }))
+)
+const StaffFormPage = lazy(() =>
+  import('@/pages/staff-form/StaffFormPage').then((m) => ({ default: m.StaffFormPage }))
+)
+const SetPasswordPage = lazy(() =>
+  import('@/pages/SetPasswordPage').then((m) => ({ default: m.SetPasswordPage }))
+)
 const PortalMedicalPage = lazy(() => import('@/pages/portal/PortalMedicalPage'))
 const PortalIncidentsPage = lazy(() => import('@/pages/portal/PortalIncidentsPage'))
+
+type Guard = Omit<Parameters<typeof RequireAccess>[0], 'children'>
+const SUPERADMIN: Guard = { superadmin: true }
+
+/** An admin page behind its error boundary, lazy loader and role check. */
+function adminPage(page: ReactNode, guard: Guard) {
+  return (
+    <ErrorBoundary>
+      <Suspense fallback={<CuteLoader />}>
+        <RequireAccess {...guard}>{page}</RequireAccess>
+      </Suspense>
+    </ErrorBoundary>
+  )
+}
 
 const queryClient = new QueryClient({
   defaultOptions: {
@@ -122,6 +150,14 @@ export default function App() {
               {/* Public */}
               <Route path="/" element={<LandingPage />} />
               <Route path="/admin/login" element={<LoginPage />} />
+              <Route
+                path="/admin/set-password"
+                element={
+                  <Suspense fallback={<CuteLoader />}>
+                    <SetPasswordPage />
+                  </Suspense>
+                }
+              />
 
               {/* Parent portal — completely separate auth branch */}
               <Route
@@ -216,7 +252,7 @@ export default function App() {
                 </Route>
               </Route>
 
-              {/* Protected admin routes */}
+              {/* Protected admin routes: each page checks its role's grant (RequireAccess) */}
               <Route
                 path="/admin"
                 element={
@@ -225,236 +261,94 @@ export default function App() {
                   </ProtectedRoute>
                 }
               >
-                <Route index element={<Navigate to="/admin/dashboard" replace />} />
+                <Route index element={<AdminHome />} />
                 <Route
                   path="dashboard"
-                  element={
-                    <ErrorBoundary>
-                      <Suspense fallback={<CuteLoader />}>
-                        <DashboardPage />
-                      </Suspense>
-                    </ErrorBoundary>
-                  }
+                  element={adminPage(<DashboardPage />, { module: 'dashboard' })}
                 />
                 <Route
                   path="students"
-                  element={
-                    <ErrorBoundary>
-                      <Suspense fallback={<CuteLoader />}>
-                        <StudentsPage />
-                      </Suspense>
-                    </ErrorBoundary>
-                  }
+                  element={adminPage(<StudentsPage />, { module: 'students' })}
                 />
                 <Route
                   path="students/new"
-                  element={
-                    <ErrorBoundary>
-                      <Suspense fallback={<CuteLoader />}>
-                        <StudentFormPage />
-                      </Suspense>
-                    </ErrorBoundary>
-                  }
+                  element={adminPage(<StudentFormPage />, { module: 'students', action: 'create' })}
                 />
                 <Route
                   path="students/:id/edit"
-                  element={
-                    <ErrorBoundary>
-                      <Suspense fallback={<CuteLoader />}>
-                        <StudentFormPage />
-                      </Suspense>
-                    </ErrorBoundary>
-                  }
+                  element={adminPage(<StudentFormPage />, { module: 'students', action: 'edit' })}
                 />
                 <Route
                   path="students/:id"
-                  element={
-                    <ErrorBoundary>
-                      <Suspense fallback={<CuteLoader />}>
-                        <StudentProfilePage />
-                      </Suspense>
-                    </ErrorBoundary>
-                  }
+                  element={adminPage(<StudentProfilePage />, { module: 'students' })}
                 />
                 <Route
                   path="students/:id/portfolio/:term"
-                  element={
-                    <ErrorBoundary>
-                      <Suspense fallback={<CuteLoader />}>
-                        <PortfolioReportPage />
-                      </Suspense>
-                    </ErrorBoundary>
-                  }
+                  element={adminPage(<PortfolioReportPage />, { module: 'portfolio' })}
                 />
                 <Route
                   path="attendance"
-                  element={
-                    <ErrorBoundary>
-                      <Suspense fallback={<CuteLoader />}>
-                        <AttendancePage />
-                      </Suspense>
-                    </ErrorBoundary>
-                  }
+                  element={adminPage(<AttendancePage />, { module: 'attendance' })}
                 />
-                <Route
-                  path="classes"
-                  element={
-                    <ErrorBoundary>
-                      <Suspense fallback={<CuteLoader />}>
-                        <ClassesPage />
-                      </Suspense>
-                    </ErrorBoundary>
-                  }
-                />
-                <Route
-                  path="gallery"
-                  element={
-                    <ErrorBoundary>
-                      <Suspense fallback={<CuteLoader />}>
-                        <GalleryPage />
-                      </Suspense>
-                    </ErrorBoundary>
-                  }
-                />
+                <Route path="classes" element={adminPage(<ClassesPage />, { module: 'classes' })} />
+                <Route path="gallery" element={adminPage(<GalleryPage />, { module: 'gallery' })} />
                 <Route
                   path="art-wall"
-                  element={
-                    <ErrorBoundary>
-                      <Suspense fallback={<CuteLoader />}>
-                        <ArtWallPage />
-                      </Suspense>
-                    </ErrorBoundary>
-                  }
+                  element={adminPage(<ArtWallPage />, { module: 'art_wall' })}
                 />
                 <Route
                   path="announcements"
-                  element={
-                    <ErrorBoundary>
-                      <Suspense fallback={<CuteLoader />}>
-                        <AnnouncementsPage />
-                      </Suspense>
-                    </ErrorBoundary>
-                  }
+                  element={adminPage(<AnnouncementsPage />, { module: 'announcements' })}
                 />
-                <Route
-                  path="fees"
-                  element={
-                    <ErrorBoundary>
-                      <Suspense fallback={<CuteLoader />}>
-                        <FeesPage />
-                      </Suspense>
-                    </ErrorBoundary>
-                  }
-                />
+                <Route path="fees" element={adminPage(<FeesPage />, { module: 'fees' })} />
                 <Route
                   path="fees/statement/:studentId"
-                  element={
-                    <ErrorBoundary>
-                      <Suspense fallback={<CuteLoader />}>
-                        <FeeStatementPage />
-                      </Suspense>
-                    </ErrorBoundary>
-                  }
+                  element={adminPage(<FeeStatementPage />, { module: 'fees' })}
                 />
                 <Route
                   path="fees/annual-report"
-                  element={
-                    <ErrorBoundary>
-                      <Suspense fallback={<CuteLoader />}>
-                        <AnnualReportPage />
-                      </Suspense>
-                    </ErrorBoundary>
-                  }
+                  element={adminPage(<AnnualReportPage />, { module: 'fees' })}
                 />
-                <Route
-                  path="fee-plans"
-                  element={
-                    <ErrorBoundary>
-                      <Suspense fallback={<CuteLoader />}>
-                        <FeePlansPage />
-                      </Suspense>
-                    </ErrorBoundary>
-                  }
-                />
+                <Route path="fee-plans" element={adminPage(<FeePlansPage />, { module: 'fees' })} />
                 <Route
                   path="testimonials"
-                  element={
-                    <ErrorBoundary>
-                      <Suspense fallback={<CuteLoader />}>
-                        <TestimonialsPage />
-                      </Suspense>
-                    </ErrorBoundary>
-                  }
+                  element={adminPage(<TestimonialsPage />, { module: 'testimonials' })}
                 />
                 <Route
                   path="inquiries"
-                  element={
-                    <ErrorBoundary>
-                      <Suspense fallback={<CuteLoader />}>
-                        <InquiriesPage />
-                      </Suspense>
-                    </ErrorBoundary>
-                  }
+                  element={adminPage(<InquiriesPage />, { module: 'inquiries' })}
                 />
-                <Route
-                  path="parents"
-                  element={
-                    <ErrorBoundary>
-                      <Suspense fallback={<CuteLoader />}>
-                        <ParentsPage />
-                      </Suspense>
-                    </ErrorBoundary>
-                  }
-                />
+                <Route path="parents" element={adminPage(<ParentsPage />, { module: 'parents' })} />
                 <Route
                   path="daily-reports"
-                  element={
-                    <ErrorBoundary>
-                      <Suspense fallback={<CuteLoader />}>
-                        <DailyReportsPage />
-                      </Suspense>
-                    </ErrorBoundary>
-                  }
+                  element={adminPage(<DailyReportsPage />, { module: 'daily_reports' })}
                 />
                 <Route
                   path="incidents"
-                  element={
-                    <ErrorBoundary>
-                      <Suspense fallback={<CuteLoader />}>
-                        <IncidentsPage />
-                      </Suspense>
-                    </ErrorBoundary>
-                  }
+                  element={adminPage(<IncidentsPage />, { module: 'incidents' })}
                 />
-                <Route
-                  path="careers"
-                  element={
-                    <ErrorBoundary>
-                      <Suspense fallback={<CuteLoader />}>
-                        <CareersPage />
-                      </Suspense>
-                    </ErrorBoundary>
-                  }
-                />
+                <Route path="careers" element={adminPage(<CareersPage />, { module: 'careers' })} />
                 <Route
                   path="careers/applications"
-                  element={
-                    <ErrorBoundary>
-                      <Suspense fallback={<CuteLoader />}>
-                        <JobApplicationsPage />
-                      </Suspense>
-                    </ErrorBoundary>
-                  }
+                  element={adminPage(<JobApplicationsPage />, { module: 'careers' })}
+                />
+                <Route path="settings" element={adminPage(<SettingsPage />, {})} />
+                <Route path="permissions" element={adminPage(<PermissionsPage />, SUPERADMIN)} />
+                <Route
+                  path="permissions/roles/new"
+                  element={adminPage(<RoleFormPage />, SUPERADMIN)}
                 />
                 <Route
-                  path="settings"
-                  element={
-                    <ErrorBoundary>
-                      <Suspense fallback={<CuteLoader />}>
-                        <SettingsPage />
-                      </Suspense>
-                    </ErrorBoundary>
-                  }
+                  path="permissions/roles/:id/edit"
+                  element={adminPage(<RoleFormPage />, SUPERADMIN)}
+                />
+                <Route
+                  path="permissions/staff/new"
+                  element={adminPage(<StaffFormPage />, SUPERADMIN)}
+                />
+                <Route
+                  path="permissions/staff/:id/edit"
+                  element={adminPage(<StaffFormPage />, SUPERADMIN)}
                 />
               </Route>
 

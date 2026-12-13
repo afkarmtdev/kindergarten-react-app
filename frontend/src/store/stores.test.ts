@@ -13,6 +13,7 @@ import { useCareersStore } from './careersStore'
 import { useJobApplicationsStore } from './jobApplicationsStore'
 import { useDailyReportsStore } from './dailyReportsStore'
 import { useArtWallStore } from './artWallStore'
+import { usePermissionsStore } from './permissionsStore'
 
 // ═════════════════════════════════════════════════════════════════════════════
 // studentsStore — page, search, 2 filters, modal
@@ -822,5 +823,39 @@ describe('settingsStore', () => {
     expect(useSettingsStore.getState().lang).toBe('ms')
     useSettingsStore.getState().setLang('en')
     expect(useSettingsStore.getState().lang).toBe('en')
+  })
+})
+
+// ═════════════════════════════════════════════════════════════════════════════
+// permissionsStore — Staff list: page, search, role and status filters
+// ═════════════════════════════════════════════════════════════════════════════
+
+describe('permissionsStore', () => {
+  beforeEach(() => usePermissionsStore.getState().reset())
+
+  test('defaults: page 1, no search or filters', () => {
+    const s = usePermissionsStore.getState()
+    expect(s.page).toBe(1)
+    expect(s.search).toBe('')
+    expect(s.roleFilter).toBe('')
+    expect(s.statusFilter).toBe('')
+  })
+
+  test('search and both filters reset page to 1', () => {
+    const s = usePermissionsStore.getState()
+    s.setPage(3)
+    s.setSearch('aina')
+    expect(usePermissionsStore.getState().page).toBe(1)
+    s.setPage(3)
+    s.setRoleFilter('role-1')
+    expect(usePermissionsStore.getState().page).toBe(1)
+    s.setPage(3)
+    s.setStatusFilter('invited')
+    expect(usePermissionsStore.getState()).toMatchObject({
+      page: 1,
+      search: 'aina',
+      roleFilter: 'role-1',
+      statusFilter: 'invited',
+    })
   })
 })

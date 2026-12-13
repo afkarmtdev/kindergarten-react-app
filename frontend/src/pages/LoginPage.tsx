@@ -34,7 +34,7 @@ export function LoginPage() {
     setLoading(true)
     try {
       await login(email, password, rememberMe)
-      navigate('/admin/dashboard')
+      navigate('/admin')
     } catch {
       setError('Invalid email or password')
     } finally {

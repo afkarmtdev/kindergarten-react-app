@@ -25,9 +25,13 @@ import {
   Briefcase,
   PanelLeftClose,
   PanelLeftOpen,
+  ShieldCheck,
 } from 'lucide-react'
 import { useState, useEffect, useCallback } from 'react'
 import { useAuth } from '@/hooks/useAuth'
+import { useAccess } from '@/hooks/useAccess'
+import { moduleForPath, PERMISSIONS_PATH } from '@/lib/adminModules'
+import { roleName } from '@/lib/roleLabel'
 import { useSchoolInfo } from '@/hooks/useSchoolInfo'
 import { CommandPalette } from '@/components/ui/CommandPalette'
 import { CoinFlipLogo } from '@/components/ui/CoinFlipLogo'
@@ -39,6 +43,7 @@ import { APP_VERSION, APP_NAME } from '@/lib/version'
 
 export function AdminLayout() {
   const { user, logout } = useAuth()
+  const { access, hasRole, isSuperadmin, can } = useAccess()
   const { darkMode, toggleDark, lang, setLang } = useSettingsStore()
   const t = useT()
   const [settingsOpen, setSettingsOpen] = useState(false)
@@ -79,7 +84,7 @@ export function AdminLayout() {
     return () => document.removeEventListener('keydown', handleKeyDown)
   }, [])
 
-  const navSections = [
+  const allSections = [
     {
       items: [{ to: '/admin/dashboard', icon: LayoutDashboard, label: t('dashboard') }],
     },
@@ -117,9 +122,21 @@ export function AdminLayout() {
         { to: '/admin/inquiries', icon: Inbox, label: t('inquiries') },
         { to: '/admin/careers', icon: Briefcase, label: t('careers') },
         { to: '/admin/settings', icon: Settings, label: t('settingsPage') },
+        { to: PERMISSIONS_PATH, icon: ShieldCheck, label: t('permissions') },
       ],
     },
   ]
+
+  // Only what the role can open: a module page needs its view grant, Settings needs a role
+  // (Appearance lives there), Permissions is superadmin only.
+  const canOpen = (to: string) => {
+    if (to === PERMISSIONS_PATH) return isSuperadmin
+    const module = moduleForPath(to)
+    return module ? can(module, 'view') : hasRole
+  }
+  const navSections = allSections
+    .map((section) => ({ ...section, items: section.items.filter((item) => canOpen(item.to)) }))
+    .filter((section) => section.items.length > 0)
 
   // Warm Storybook: active item sits on the peach wash (wash/ink tokens already
   // flip between light pastel and dark nebula tint, so no dark: variant needed).
@@ -326,7 +343,9 @@ export function AdminLayout() {
                 <p className="text-xs font-medium text-gray-900 dark:text-gray-100 truncate">
                   {user?.email}
                 </p>
-                <p className="text-xs text-gray-500 dark:text-gray-500">{t('administrator')}</p>
+                <p className="text-xs text-gray-500 dark:text-gray-500 truncate">
+                  {access ? roleName(t, access.role) : t('administrator')}
+                </p>
               </div>
               <div className="flex items-center gap-0.5">
                 <button
