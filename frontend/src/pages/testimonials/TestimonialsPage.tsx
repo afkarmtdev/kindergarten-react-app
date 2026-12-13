@@ -1,82 +1,95 @@
-import { useState, useEffect } from 'react'
-import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query'
+import { useCallback, useEffect, useState } from 'react'
+import { Link } from 'react-router-dom'
+import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { toast } from 'sonner'
-import { Plus, Quote } from 'lucide-react'
+import { Eye, Plus, Quote } from 'lucide-react'
 import { testimonialsApi } from '@/lib/api'
+import { chunk } from '@/lib/chunk'
+import { fetchAllPages } from '@/lib/fetchAllPages'
 import { useTestimonialsStore } from '@/store/testimonialsStore'
-import { TestimonialModal } from '@/components/admin/TestimonialModal'
-import { Pagination } from '@/components/ui/Pagination'
-import { SearchBar } from '@/components/ui/SearchBar'
-import { AnnouncementCardSkeleton, EmptyState } from '@/components/ui/Skeletons'
+import { useTablePrefsStore } from '@/store/tablePrefsStore'
 import { useT } from '@/hooks/useT'
 import { usePageTitle } from '@/hooks/usePageTitle'
+import { useOptimisticRemove } from '@/hooks/useOptimisticRemove'
 import { useCan } from '@/hooks/useAccess'
-import { TestimonialCard } from './components/TestimonialCard'
+import { SearchBar } from '@/components/ui/SearchBar'
+import { EmptyState } from '@/components/ui/Skeletons'
+import { DeleteDialog } from '@/components/ui/DeleteDialog'
+import { PageHeader } from '@/components/ui/PageHeader'
+import { primaryButton } from '@/components/ui/styles'
+import { DataTable } from '@/components/ui/data-table/DataTable'
+import { StatusTabs } from '@/components/ui/data-table/StatusTabs'
+import { BulkMenu } from '@/components/ui/data-table/BulkMenu'
 import type { Testimonial } from '@/types'
+import { useTestimonialColumns } from './useTestimonialColumns'
+import { TestimonialMobileRow } from './components/TestimonialMobileRow'
+import { TestimonialRowActions } from './components/TestimonialRowActions'
 
-const LIMIT = 9
+const TABLE_ID = 'testimonials'
+const DEFAULT_LIMIT = 20
+const BULK_LIMIT = 100
 
 export function TestimonialsPage() {
   usePageTitle('Testimonials')
   const t = useT()
   const can = useCan('testimonials')
   const queryClient = useQueryClient()
-  const { page, search, setPage, setSearch } = useTestimonialsStore()
+  const {
+    page,
+    search,
+    visibilityFilter,
+    sort,
+    order,
+    setPage,
+    setSearch,
+    setVisibilityFilter,
+    setSort,
+  } = useTestimonialsStore()
+  const limit = useTablePrefsStore((s) => s.limits[TABLE_ID] ?? DEFAULT_LIMIT)
 
-  const [modalOpen, setModalOpen] = useState(false)
-  const [editing, setEditing] = useState<Testimonial | null>(null)
+  const [deleting, setDeleting] = useState<Testimonial | null>(null)
 
-  const openAdd = () => {
-    setEditing(null)
-    setModalOpen(true)
-  }
-  const openEdit = (testimonial: Testimonial) => {
-    setEditing(testimonial)
-    setModalOpen(true)
-  }
-  const closeModal = () => {
-    setModalOpen(false)
-    setEditing(null)
-  }
+  const filters = { search, visibility: visibilityFilter, sort, order }
 
   const { data, isLoading, isFetching } = useQuery({
-    queryKey: ['testimonials', { page, search }],
-    queryFn: () =>
-      testimonialsApi.getAll({
-        page,
-        limit: LIMIT,
-        search: search || undefined,
-      }),
+    queryKey: ['testimonials', { page, limit, ...filters }],
+    queryFn: () => testimonialsApi.getAll({ page, limit, ...filters }),
     placeholderData: (prev) => prev,
+    staleTime: 30_000,
   })
+  const testimonials = data?.data ?? []
+  const meta = data?.meta
 
-  const deleteMutation = useMutation({
-    mutationFn: testimonialsApi.delete,
-    onMutate: async (id: string) => {
-      await queryClient.cancelQueries({ queryKey: ['testimonials'] })
-      const snapshot = queryClient.getQueriesData<{
-        data: { id: string }[]
-        meta: { total: number }
-      }>({ queryKey: ['testimonials'] })
-      queryClient.setQueriesData<{ data: { id: string }[]; meta: { total: number } }>(
-        { queryKey: ['testimonials'] },
-        (old) =>
-          old?.data
-            ? {
-                ...old,
-                data: old.data.filter((item) => item.id !== id),
-                meta: { ...old.meta, total: Math.max(0, (old.meta?.total ?? 1) - 1) },
-              }
-            : old
-      )
-      return { snapshot }
+  // Warm the next page so paging feels instant
+  useEffect(() => {
+    if (data && page < data.meta.totalPages) {
+      const next = { page: page + 1, limit, search, visibility: visibilityFilter, sort, order }
+      queryClient.prefetchQuery({
+        queryKey: ['testimonials', next],
+        queryFn: () => testimonialsApi.getAll(next),
+        staleTime: 30_000,
+      })
+    }
+  }, [data, page, limit, search, visibilityFilter, sort, order, queryClient])
+
+  const { mutate: setVisible } = useMutation({
+    mutationFn: async ({ ids, visible }: { ids: string[]; visible: boolean }) => {
+      if (ids.length === 1) {
+        await testimonialsApi.update(ids[0], { is_visible: visible })
+        return 1
+      }
+      let updated = 0
+      for (const group of chunk(ids, BULK_LIMIT)) {
+        updated += (await testimonialsApi.bulkVisibility(group, visible)).updated
+      }
+      return updated
     },
-    onSuccess: () => {
-      toast.success('Testimonial removed')
+    onSuccess: (updated, { visible }) => {
+      if (updated === 1) toast.success(visible ? 'Testimonial shown' : 'Testimonial hidden')
+      else toast.success(`${updated} testimonials ${visible ? 'shown' : 'hidden'}`)
     },
-    onError: (_err, _id, ctx) => {
-      ctx?.snapshot?.forEach(([key, data]) => queryClient.setQueryData(key, data))
-      toast.error('Failed to remove testimonial. Please try again.')
+    onError: () => {
+      toast.error('Failed to update testimonials. Please try again.')
     },
     onSettled: () => {
       queryClient.invalidateQueries({ queryKey: ['testimonials'] })
@@ -84,101 +97,146 @@ export function TestimonialsPage() {
     },
   })
 
-  const testimonialsList = data?.data ?? []
-  const meta = data?.meta
+  const toggleVisible = useCallback(
+    (r: Testimonial) => setVisible({ ids: [r.id], visible: !r.is_visible }),
+    [setVisible]
+  )
+  const columns = useTestimonialColumns({
+    canEdit: can.edit,
+    onToggleVisible: can.edit ? toggleVisible : undefined,
+  })
 
-  useEffect(() => {
-    if (data && page < data.meta.totalPages) {
-      queryClient.prefetchQuery({
-        queryKey: ['testimonials', { page: page + 1, search }],
-        queryFn: () =>
-          testimonialsApi.getAll({
-            page: page + 1,
-            limit: LIMIT,
-            search: search || undefined,
-          }),
-        staleTime: 30_000,
-      })
-    }
-  }, [data, page, search, queryClient])
+  const remove = useOptimisticRemove({
+    queryKey: ['testimonials'],
+    remove: async (ids) => {
+      if (ids.length === 1) return testimonialsApi.delete(ids[0])
+      for (const group of chunk(ids, BULK_LIMIT)) await testimonialsApi.bulkDelete(group)
+    },
+    successMessage: (n) => (n === 1 ? 'Testimonial removed' : `${n} testimonials removed`),
+    errorMessage: 'Failed to remove testimonials. Please try again.',
+    alsoInvalidate: [['testimonials-public']],
+  })
+
+  const fetchAll = () =>
+    fetchAllPages((p, l) => testimonialsApi.getAll({ ...filters, page: p, limit: l }))
+
+  const hasActions = can.edit || can.delete
+
+  const actions = (r: Testimonial, variant: 'table' | 'menu') => (
+    <TestimonialRowActions
+      testimonial={r}
+      variant={variant}
+      canEdit={can.edit}
+      onToggleVisible={can.edit ? toggleVisible : undefined}
+      onDelete={can.delete ? setDeleting : undefined}
+    />
+  )
 
   return (
-    <div className="p-4 md:p-8">
-      {/* Page header */}
-      <div className="flex flex-col gap-4 md:flex-row md:items-center md:justify-between mb-8">
-        <div>
-          <h1 className="text-2xl md:text-3xl font-fun font-bold text-gray-900 dark:text-white">
-            {t('testimonials')}
-          </h1>
-          {meta && (
-            <p className="text-sm text-gray-500 dark:text-gray-400 mt-1">
-              {meta.total} {t('testimonials').toLowerCase()}
-            </p>
-          )}
-        </div>
+    <div className="p-4 md:p-8 space-y-5">
+      <PageHeader
+        group={t('content')}
+        title={t('testimonials')}
+        subtitle={meta ? t('testimonialsTotal', { n: meta.total }) : t('loading')}
+        actions={
+          can.create ? (
+            <Link to="/admin/testimonials/new" className={`${primaryButton} flex-1 md:flex-none`}>
+              <Plus size={16} />
+              {t('newTestimonial')}
+            </Link>
+          ) : undefined
+        }
+      />
 
-        {can.create && (
-          <button
-            onClick={openAdd}
-            className="flex items-center justify-center gap-2 bg-kinder-orange text-white px-5 py-2.5 rounded-xl font-semibold hover:bg-orange-600 transition-colors w-full md:w-auto"
-          >
-            <Plus size={18} />
-            {t('addTestimonial')}
-          </button>
-        )}
-      </div>
-
-      {/* Search */}
-      <div className="mb-6">
-        <div className="w-full md:w-72">
-          <SearchBar value={search} onChange={setSearch} placeholder="Search testimonials..." />
-        </div>
-      </div>
-
-      {/* Grid */}
-      <div
-        className={`transition-opacity duration-200 ${isFetching && !isLoading ? 'opacity-60' : 'opacity-100'}`}
-      >
-        {isLoading ? (
-          <div className="grid md:grid-cols-2 lg:grid-cols-3 gap-5">
-            {Array.from({ length: LIMIT }).map((_, i) => (
-              <AnnouncementCardSkeleton key={i} />
-            ))}
+      <DataTable
+        tableId={TABLE_ID}
+        columns={columns}
+        rows={testimonials}
+        isLoading={isLoading}
+        isFetching={isFetching}
+        sort={{ key: sort, order }}
+        onSortChange={(s) => setSort(s.key, s.order)}
+        page={page}
+        totalPages={meta?.totalPages ?? 0}
+        total={meta?.total ?? 0}
+        limit={limit}
+        limitOptions={[10, 20, 50, 100]}
+        onPageChange={setPage}
+        selectionKey={JSON.stringify(filters)}
+        // Hidden from the website
+        rowClassName={(r) => (r.is_visible ? '' : 'opacity-60')}
+        tabs={
+          <StatusTabs
+            tabs={[
+              { value: '', label: t('all') },
+              { value: 'shown', label: t('visibilityShown') },
+              { value: 'hidden', label: t('visibilityHidden') },
+            ]}
+            value={visibilityFilter}
+            onChange={setVisibilityFilter}
+            count={meta?.total}
+          />
+        }
+        filters={
+          <div className="w-full md:w-72">
+            <SearchBar
+              compact
+              value={search}
+              onChange={setSearch}
+              placeholder={t('searchTestimonials')}
+            />
           </div>
-        ) : testimonialsList.length === 0 ? (
+        }
+        rowActions={hasActions ? (r) => actions(r, 'table') : undefined}
+        mobileRow={(r) => <TestimonialMobileRow testimonial={r} canEdit={can.edit} />}
+        mobileActions={hasActions ? (r) => actions(r, 'menu') : undefined}
+        emptyState={
           <EmptyState
             icon={Quote}
             title={t('noTestimonialsFound')}
-            subtitle={can.create ? t('addFirstTestimonial') : undefined}
+            subtitle={
+              search
+                ? t('noResultsFor', { q: search })
+                : can.create && !visibilityFilter
+                  ? t('addFirstTestimonial')
+                  : ''
+            }
           />
-        ) : (
-          <div className="grid md:grid-cols-2 lg:grid-cols-3 gap-5">
-            {testimonialsList.map((testimonial) => (
-              <TestimonialCard
-                key={testimonial.id}
-                testimonial={testimonial}
-                onEdit={can.edit ? openEdit : undefined}
-                onDelete={can.delete ? (id) => deleteMutation.mutate(id) : undefined}
-              />
-            ))}
-          </div>
-        )}
-      </div>
+        }
+        fetchAll={fetchAll}
+        exportName="testimonials"
+        onBulkDelete={can.delete ? (ids) => remove.mutate(ids) : undefined}
+        bulkActions={
+          can.edit
+            ? ({ getIds, clear }) => (
+                <BulkMenu
+                  icon={Eye}
+                  label={t('visibilityMenu')}
+                  options={[
+                    { value: 'show', label: t('visibilityShow') },
+                    { value: 'hide', label: t('visibilityHide') },
+                  ]}
+                  onSelect={async (value) => {
+                    const ids = await getIds()
+                    clear()
+                    setVisible({ ids, visible: value === 'show' })
+                  }}
+                />
+              )
+            : undefined
+        }
+      />
 
-      {/* Pagination */}
-      {meta && meta.totalPages > 1 && (
-        <div className="mt-8">
-          <Pagination
-            page={page}
-            totalPages={meta.totalPages}
-            total={meta.total}
-            limit={LIMIT}
-            onPageChange={setPage}
-          />
-        </div>
-      )}
-
-      <TestimonialModal open={modalOpen} onClose={closeModal} testimonial={editing} />
+      <DeleteDialog
+        show={!!deleting}
+        itemName={deleting?.parent_name}
+        onConfirm={() => {
+          const id = deleting?.id
+          setDeleting(null)
+          if (id) remove.mutate([id])
+        }}
+        onCancel={() => setDeleting(null)}
+      />
     </div>
   )
 }

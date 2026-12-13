@@ -419,7 +419,30 @@ describe('feePlansStore', () => {
 })
 
 describe('testimonialsStore', () => {
-  beforeEach(() => useTestimonialsStore.setState({ page: 1, search: '' }))
+  beforeEach(() => useTestimonialsStore.getState().reset())
+
+  test('defaults: page 1, everything shown, website order', () => {
+    expect(useTestimonialsStore.getState()).toMatchObject({
+      page: 1,
+      search: '',
+      visibilityFilter: '',
+      sort: 'display_order',
+      order: 'asc',
+    })
+  })
+
+  test('setVisibilityFilter and setSort reset page to 1', () => {
+    useTestimonialsStore.getState().setPage(3)
+    useTestimonialsStore.getState().setVisibilityFilter('hidden')
+    expect(useTestimonialsStore.getState()).toMatchObject({ visibilityFilter: 'hidden', page: 1 })
+    useTestimonialsStore.getState().setPage(2)
+    useTestimonialsStore.getState().setSort('created_at', 'desc')
+    expect(useTestimonialsStore.getState()).toMatchObject({
+      sort: 'created_at',
+      order: 'desc',
+      page: 1,
+    })
+  })
 
   test('setSearch resets page to 1', () => {
     useTestimonialsStore.getState().setPage(2)

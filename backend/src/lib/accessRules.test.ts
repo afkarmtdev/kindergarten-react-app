@@ -89,6 +89,8 @@ describe('resolveRequirement: actions that do not follow the method', () => {
     ['POST', '/incidents/bulk-status', 'incidents', 'edit'],
     ['POST', '/announcements/bulk-delete', 'announcements', 'delete'],
     ['POST', '/announcements/bulk-pin', 'announcements', 'edit'],
+    ['POST', '/testimonials/bulk-delete', 'testimonials', 'delete'],
+    ['POST', '/testimonials/bulk-visibility', 'testimonials', 'edit'],
     ['POST', '/inquiries/bulk-delete', 'inquiries', 'delete'],
     ['POST', '/inquiries/bulk-status', 'inquiries', 'edit'],
     ['POST', '/inquiries', 'inquiries', 'create'],

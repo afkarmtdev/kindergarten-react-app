@@ -332,13 +332,32 @@ export const inquiriesApi = {
 }
 
 export const testimonialsApi = {
-  getAll: (filters: { page?: number; limit?: number; search?: string } = {}) =>
+  getAll: (
+    filters: {
+      page?: number
+      limit?: number
+      search?: string
+      /** shown: on the website. hidden: kept but not shown */
+      visibility?: string
+      sort?: string
+      order?: 'asc' | 'desc'
+    } = {}
+  ) =>
     api
       .get('/testimonials', { params: filters })
       .then((r) => r.data as PaginatedResponse<import('@/types').Testimonial>),
-  create: (data: unknown) => api.post('/testimonials', data).then((r) => r.data),
-  update: (id: string, data: unknown) => api.put(`/testimonials/${id}`, data).then((r) => r.data),
+  getById: (id: string) =>
+    api.get(`/testimonials/${id}`).then((r) => r.data as import('@/types').Testimonial),
+  create: (data: Record<string, unknown>) => api.post('/testimonials', data).then((r) => r.data),
+  update: (id: string, data: Record<string, unknown>) =>
+    api.put(`/testimonials/${id}`, data).then((r) => r.data),
   delete: (id: string) => api.delete(`/testimonials/${id}`).then((r) => r.data),
+  bulkDelete: (ids: string[]) =>
+    api.post<{ updated: number }>('/testimonials/bulk-delete', { ids }).then((r) => r.data),
+  bulkVisibility: (ids: string[], isVisible: boolean) =>
+    api
+      .post<{ updated: number }>('/testimonials/bulk-visibility', { ids, is_visible: isVisible })
+      .then((r) => r.data),
   getPublic: () =>
     publicApi
       .get('/public/testimonials')

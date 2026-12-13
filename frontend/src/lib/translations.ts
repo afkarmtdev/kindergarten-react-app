@@ -612,13 +612,13 @@ export const translations = {
     // Testimonials
     testimonials: 'Testimonials',
     addTestimonial: 'Add Testimonial',
-    editTestimonial: 'Edit Testimonial',
-    testimonialName: 'Parent Name',
-    testimonialRole: 'Role / Class',
+    editTestimonial: 'Edit testimonial',
+    testimonialName: 'Parent name',
+    testimonialRole: 'Child or class',
     testimonialQuote: 'Quote',
     testimonialVisible: 'Visible on website',
-    testimonialOrder: 'Display Order',
-    testimonialAvatar: 'Avatar Photo',
+    testimonialOrder: 'Display order',
+    testimonialAvatar: 'Photo',
     noTestimonialsFound: 'No testimonials yet',
     addFirstTestimonial: 'Add your first parent testimonial to show on the landing page!',
     removeTestimonialConfirm: 'Remove testimonial from {name}?',
@@ -1472,6 +1472,30 @@ export const translations = {
     announcementBannerHelp:
       'Optional. Shown across the top of the post. You crop it to a wide 16:9 frame before upload.',
     announcementRemoveBanner: 'Remove banner',
+
+    // Testimonials table and entry page
+    testimonialsTotal: '{n} testimonials',
+    newTestimonial: 'New testimonial',
+    searchTestimonials: 'Search name, class or quote...',
+    visibilityShown: 'Shown',
+    visibilityHidden: 'Hidden',
+    visibilityShow: 'Show on website',
+    visibilityHide: 'Hide from website',
+    visibilityMenu: 'Show or hide',
+    testimonialOrderShort: 'Order',
+    testimonialAdded: 'Added',
+    testimonialCreate: 'Add testimonial',
+    testimonialDelete: 'Delete testimonial',
+    testimonialNotFound: 'Testimonial not found',
+    backToTestimonials: 'Back to testimonials',
+    testimonialWhoSection: 'Who said it',
+    testimonialWhoHelp: 'The name the parent agreed to have shown, and their child or class.',
+    testimonialQuoteHelp: 'Their own words. Two to four sentences read best on the website.',
+    testimonialSiteSection: 'On the website',
+    testimonialSiteHelp:
+      'A hidden quote stays here but leaves the website. Lower numbers show first; equal numbers show newest first.',
+    testimonialPhotoHelp: 'Optional. You crop it to a circle before upload.',
+    displayOrderInvalid: 'Use a whole number from 0 to 9999',
   },
 
   ms: {
@@ -2091,13 +2115,13 @@ export const translations = {
     // Testimonials
     testimonials: 'Testimoni',
     addTestimonial: 'Tambah Testimoni',
-    editTestimonial: 'Edit Testimoni',
-    testimonialName: 'Nama Ibu Bapa',
-    testimonialRole: 'Peranan / Kelas',
+    editTestimonial: 'Edit testimoni',
+    testimonialName: 'Nama ibu bapa',
+    testimonialRole: 'Anak atau kelas',
     testimonialQuote: 'Petikan',
     testimonialVisible: 'Papar di laman web',
-    testimonialOrder: 'Susunan Paparan',
-    testimonialAvatar: 'Foto Avatar',
+    testimonialOrder: 'Susunan paparan',
+    testimonialAvatar: 'Foto',
     noTestimonialsFound: 'Tiada testimoni lagi',
     addFirstTestimonial: 'Tambah testimoni ibu bapa pertama untuk dipaparkan di laman utama!',
     removeTestimonialConfirm: 'Buang testimoni daripada {name}?',
@@ -2960,6 +2984,32 @@ export const translations = {
     announcementBannerHelp:
       'Pilihan. Dipaparkan di bahagian atas pengumuman. Anda memangkasnya kepada bingkai lebar 16:9 sebelum dimuat naik.',
     announcementRemoveBanner: 'Buang banner',
+
+    // Testimonials table and entry page
+    testimonialsTotal: '{n} testimoni',
+    newTestimonial: 'Testimoni baru',
+    searchTestimonials: 'Cari nama, kelas atau petikan...',
+    visibilityShown: 'Dipaparkan',
+    visibilityHidden: 'Disembunyikan',
+    visibilityShow: 'Papar di laman web',
+    visibilityHide: 'Sembunyikan dari laman web',
+    visibilityMenu: 'Papar atau sembunyi',
+    testimonialOrderShort: 'Susunan',
+    testimonialAdded: 'Ditambah',
+    testimonialCreate: 'Tambah testimoni',
+    testimonialDelete: 'Padam testimoni',
+    testimonialNotFound: 'Testimoni tidak dijumpai',
+    backToTestimonials: 'Kembali ke testimoni',
+    testimonialWhoSection: 'Siapa yang berkata',
+    testimonialWhoHelp:
+      'Nama yang dipersetujui oleh ibu bapa untuk dipaparkan, dan anak atau kelas mereka.',
+    testimonialQuoteHelp:
+      'Kata-kata mereka sendiri. Dua hingga empat ayat paling sesuai di laman web.',
+    testimonialSiteSection: 'Di laman web',
+    testimonialSiteHelp:
+      'Petikan yang disembunyikan kekal di sini tetapi tidak dipaparkan di laman web. Nombor kecil dipaparkan dahulu; nombor sama dipaparkan yang terbaru dahulu.',
+    testimonialPhotoHelp: 'Pilihan. Anda memangkasnya kepada bulatan sebelum dimuat naik.',
+    displayOrderInvalid: 'Gunakan nombor bulat dari 0 hingga 9999',
   },
 } as const
 

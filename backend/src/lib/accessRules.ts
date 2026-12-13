@@ -90,6 +90,10 @@ const SPECIAL_RULES: Rule[] = [
   rule('POST', '/announcements/bulk-delete', can('announcements', 'delete')),
   rule('POST', '/announcements/bulk-pin', can('announcements', 'edit')),
 
+  // Testimonials: showing or hiding is a change to existing quotes
+  rule('POST', '/testimonials/bulk-delete', can('testimonials', 'delete')),
+  rule('POST', '/testimonials/bulk-visibility', can('testimonials', 'edit')),
+
   // Enquiries
   rule('POST', '/inquiries/bulk-delete', can('inquiries', 'delete')),
   rule('POST', '/inquiries/bulk-status', can('inquiries', 'edit')),

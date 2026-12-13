@@ -32,9 +32,9 @@ Front-office fee collection — records payments, generates receipts, tracks bal
 
 Admin-managed parent testimonials shown on the landing page carousel.
 
-- Backend: `backend/src/routes/testimonials.ts` — CRUD + `GET /public` (no auth, visible only, ordered by display_order)
-- Public endpoint: registered as `GET /api/public/testimonials` in `index.ts` before `authMiddleware`
-- Frontend: `pages/testimonials/TestimonialsPage.tsx` (grid, 9/page, search) + `TestimonialModal` (add/edit, optional avatar upload to `testimonial-avatars` bucket)
+- Backend: `backend/src/routes/testimonials.ts`: list with sort and visibility filter, CRUD, `/bulk-delete`, `/bulk-visibility`
+- Public endpoint: registered as `GET /api/public/testimonials` in `index.ts` before `authMiddleware` (shown only, display order then newest)
+- Frontend: `pages/testimonials/TestimonialsPage.tsx` (shared DataTable, Shown/Hidden tabs, inline and bulk show/hide) + `pages/testimonial-form/TestimonialFormPage.tsx` (add/edit entry page, optional round photo to the `testimonial-avatars` bucket). Detail in `/testimonials`
 - Landing page: `LandingPage.tsx` fetches `['testimonials-public']` via `testimonialsApi.getPublic()`; section hidden entirely when DB returns 0 visible testimonials
 - DB: `testimonials` table — `parent_name`, `parent_role?`, `quote`, `avatar_url?`, `display_order`, `is_visible`; anon RLS on `is_visible = true`
 

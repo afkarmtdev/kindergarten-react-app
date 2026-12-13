@@ -5,6 +5,7 @@ import { toast } from 'sonner'
 import { Megaphone, Trash2, X } from 'lucide-react'
 import { announcementsApi } from '@/lib/api'
 import { parseFieldErrors } from '@/lib/parseFieldErrors'
+import { removeStorageFile } from '@/lib/storageFiles'
 import { useT } from '@/hooks/useT'
 import { usePageTitle } from '@/hooks/usePageTitle'
 import { useDiscardGuard } from '@/hooks/useDiscardGuard'
@@ -19,6 +20,7 @@ import { FormSection } from '@/components/ui/entry/FormSection'
 import { FormField } from '@/components/ui/entry/FormField'
 import { SegmentedControl } from '@/components/ui/entry/SegmentedControl'
 import { RecordCard } from '@/components/ui/entry/RecordCard'
+import { ImageUploadField } from '@/components/ui/entry/ImageUploadField'
 import {
   ANNOUNCEMENT_CATEGORIES,
   ANNOUNCEMENT_CATEGORY,
@@ -26,8 +28,6 @@ import {
   type AnnouncementCategory,
 } from '@/pages/announcements/announcementMeta'
 import type { Announcement } from '@/types'
-import { AnnouncementBannerField } from './components/AnnouncementBannerField'
-import { removeBanner } from './bannerStorage'
 
 const empty = {
   title: '',
@@ -39,6 +39,9 @@ const empty = {
 }
 type FormState = typeof empty
 type Errors = Partial<Record<keyof FormState, string>>
+
+/** Public bucket for announcement banners (16:9 JPEGs, cropped and compressed before upload) */
+const BANNER_BUCKET = 'announcement-banners'
 
 // Which section each field lives in, for the "On this page" issue counts
 const SECTION_FIELDS: Record<string, (keyof FormState)[]> = {
@@ -91,7 +94,8 @@ export function AnnouncementFormPage() {
   const leave = () => navigate(returnTo)
   // Discarding drops a banner uploaded on this visit; the saved one stays with the post
   const discard = () => {
-    if (form.image_url && form.image_url !== savedBanner) void removeBanner(form.image_url)
+    if (form.image_url && form.image_url !== savedBanner)
+      void removeStorageFile(BANNER_BUCKET, form.image_url)
     leave()
   }
   const {
@@ -154,7 +158,7 @@ export function AnnouncementFormPage() {
       return savedBanner && savedBanner !== form.image_url ? savedBanner : ''
     },
     onSuccess: (replaced) => {
-      if (replaced) void removeBanner(replaced)
+      if (replaced) void removeStorageFile(BANNER_BUCKET, replaced)
       queryClient.invalidateQueries({ queryKey: ['announcements'] })
       queryClient.invalidateQueries({ queryKey: ['announcements-public'] })
       if (id) queryClient.invalidateQueries({ queryKey: ['announcement', id] })
@@ -386,11 +390,16 @@ export function AnnouncementFormPage() {
           title={t('announcementBannerSection')}
           description={t('announcementBannerHelp')}
         >
-          <AnnouncementBannerField
+          <ImageUploadField
+            bucket={BANNER_BUCKET}
+            shape="banner"
             value={form.image_url}
             savedUrl={savedBanner}
             onChange={(url) => set('image_url', url)}
             onUploadingChange={setUploading}
+            uploadLabel={t('uploadBanner')}
+            changeLabel={t('changeBanner')}
+            removeLabel={t('announcementRemoveBanner')}
           />
         </FormSection>
       </EntryPage>

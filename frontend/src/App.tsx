@@ -85,6 +85,11 @@ const FeeStatementPage = lazy(() =>
 const AnnualReportPage = lazy(() =>
   import('@/pages/AnnualReportPage').then((m) => ({ default: m.AnnualReportPage }))
 )
+const TestimonialFormPage = lazy(() =>
+  import('@/pages/testimonial-form/TestimonialFormPage').then((m) => ({
+    default: m.TestimonialFormPage,
+  }))
+)
 const TestimonialsPage = lazy(() =>
   import('@/pages/testimonials/TestimonialsPage').then((m) => ({ default: m.TestimonialsPage }))
 )
@@ -383,6 +388,20 @@ export default function App() {
                 <Route
                   path="testimonials"
                   element={adminPage(<TestimonialsPage />, { module: 'testimonials' })}
+                />
+                <Route
+                  path="testimonials/new"
+                  element={adminPage(<TestimonialFormPage />, {
+                    module: 'testimonials',
+                    action: 'create',
+                  })}
+                />
+                <Route
+                  path="testimonials/:id/edit"
+                  element={adminPage(<TestimonialFormPage />, {
+                    module: 'testimonials',
+                    action: 'edit',
+                  })}
                 />
                 <Route
                   path="inquiries"

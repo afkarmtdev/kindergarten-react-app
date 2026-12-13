@@ -1,4 +1,4 @@
-TRIGGER when: user mentions announcements, notices, news for parents, pinned posts, AnnouncementsPage, AnnouncementFormPage, AnnouncementBannerField, announcement banners, the announcement-banners bucket, routes/announcements.ts, announcementsApi, announcementsStore, the announcements table, or `/admin/announcements`.
+TRIGGER when: user mentions announcements, notices, news for parents, pinned posts, AnnouncementsPage, AnnouncementFormPage, announcement banners, the announcement-banners bucket, routes/announcements.ts, announcementsApi, announcementsStore, the announcements table, or `/admin/announcements`.
 
 # announcements — Announcements list and entry page
 
@@ -8,16 +8,16 @@ An `announcements` row is one post for families: a title, a message, a category,
 
 ## Files
 
-| Layer    | File                                                                          | Role                                                                                        |
-| -------- | ----------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------- |
-| Backend  | `backend/src/routes/announcements.ts`                                         | List, one, create, update (also the pin toggle), delete, `/bulk-delete`, `/bulk-pin`        |
-| Backend  | `backend/src/index.ts` (`/api/public/announcements`)                          | Landing page read: live ones, pinned first, 10 at most                                      |
-| Backend  | `backend/src/routes/portal.ts` (`/announcements`)                             | Portal read: live ones, explicit columns, 20 at most                                        |
-| Frontend | `frontend/src/pages/announcements/`                                           | `AnnouncementsPage` (DataTable), `useAnnouncementColumns`, `announcementMeta.ts`, row parts |
-| Frontend | `frontend/src/pages/announcement-form/AnnouncementFormPage.tsx`               | Entry page for `/admin/announcements/new` and `/admin/announcements/:id/edit`               |
-| Frontend | `frontend/src/pages/announcement-form/components/AnnouncementBannerField.tsx` | Crop to 16:9, compress, upload to `announcement-banners`                                    |
-| Frontend | `frontend/src/pages/announcement-form/bannerStorage.ts`                       | Bucket name, `bannerPath(url)`, `removeBanner(url)`                                         |
-| Frontend | `frontend/src/store/announcementsStore.ts`                                    | page, search, category, state (live/expired), sort, order                                   |
+| Layer    | File                                                            | Role                                                                                                  |
+| -------- | --------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------- |
+| Backend  | `backend/src/routes/announcements.ts`                           | List, one, create, update (also the pin toggle), delete, `/bulk-delete`, `/bulk-pin`                  |
+| Backend  | `backend/src/index.ts` (`/api/public/announcements`)            | Landing page read: live ones, pinned first, 10 at most                                                |
+| Backend  | `backend/src/routes/portal.ts` (`/announcements`)               | Portal read: live ones, explicit columns, 20 at most                                                  |
+| Frontend | `frontend/src/pages/announcements/`                             | `AnnouncementsPage` (DataTable), `useAnnouncementColumns`, `announcementMeta.ts`, row parts           |
+| Frontend | `frontend/src/pages/announcement-form/AnnouncementFormPage.tsx` | Entry page for `/admin/announcements/new` and `/admin/announcements/:id/edit`                         |
+| Frontend | `frontend/src/components/ui/entry/ImageUploadField.tsx`         | Shared crop-first image field; the form passes `shape="banner"` and the `announcement-banners` bucket |
+| Frontend | `frontend/src/lib/storageFiles.ts`                              | `removeStorageFile(bucket, url)` for the replaced or discarded banner                                 |
+| Frontend | `frontend/src/store/announcementsStore.ts`                      | page, search, category, state (live/expired), sort, order                                             |
 
 ---
 
@@ -55,4 +55,5 @@ An `announcements` row is one post for families: a title, a message, a category,
 
 ## Change log
 
+- 2026-12-13: Banner field and its storage helper moved to the shared `ImageUploadField` and `lib/storageFiles.ts` (built for Testimonials); behaviour unchanged.
 - 2026-12-13: Converted to the data table and entry page: sort, Live and Expired tabs, category filter, inline and bulk pin, CSV export (message and banner link as export-only columns), bulk delete, limit up to 100. Popup form and card grid removed. Clearing a banner or an end date now saves; the old banner file is deleted only after a save, not on upload. UUID check on every id route.

@@ -16,7 +16,7 @@ kindergarten-app/
 │       │   ├── announcements.ts     # List (?search, category, state live|expired, sort, order; limit up to 100), CRUD, /bulk-delete, /bulk-pin; pinned first, newest next
 │       │   ├── documentNumbering.ts # GET/PUT /api/document-numbering/:type; exports generateNextNumber()
 │       │   ├── fees.ts              # CRUD for fee_plans + fee_records; /payment, /generate, /export, /summary; report endpoints (class-sheet, monthly-report, annual-report)
-│       │   ├── testimonials.ts      # CRUD + GET /public (no auth, visible only)
+│       │   ├── testimonials.ts      # List (?search, visibility shown|hidden, sort, order; limit up to 100), CRUD, /bulk-delete, /bulk-visibility; display order first, newest next
 │       │   ├── artWall.ts           # CRUD + /by-student/:studentId; public endpoint in index.ts
 │       │   ├── parents.ts           # CRUD + paginated GET (?search, portal, sort, order), POST /bulk-delete, link/unlink students, access code, PIN, portal access management
 │       │   ├── inquiries.ts         # Public POST (rate-limited 5/IP/10min) — enrollment enquiries
@@ -103,9 +103,7 @@ kindergarten-app/
 │       │   │   ├── announcementMeta.ts        # Categories (label, wash), announcementToday(), isAnnouncementExpired()
 │       │   │   └── components/                # AnnouncementThumb, TitleCell, CategoryPill, PinToggle, MobileRow, RowActions
 │       │   ├── announcement-form/
-│       │   │   ├── AnnouncementFormPage.tsx   # /admin/announcements/new and /:id/edit
-│       │   │   ├── bannerStorage.ts           # announcement-banners bucket: path of a banner, delete one
-│       │   │   └── components/AnnouncementBannerField.tsx # 16:9 crop-first banner upload
+│       │   │   └── AnnouncementFormPage.tsx   # /admin/announcements/new and /:id/edit; banner via the shared ImageUploadField
 │       │   ├── student-profile/
 │       │   │   ├── StudentProfilePage.tsx # /admin/students/:id — orchestrator
 │       │   │   ├── constants.ts           # STATUS_CONFIG, Status type
@@ -145,9 +143,10 @@ kindergarten-app/
 │       │   │       ├── ToggleSwitch.tsx              # Pill switch row with label
 │       │   │       └── PhotoUploadTile.tsx           # Dashed upload tile → school-media bucket via lib/uploadSchoolMedia.ts
 │       │   ├── testimonials/
-│       │   │   ├── TestimonialsPage.tsx # Grid, 9/page, search, add/edit modal wired
-│       │   │   └── components/
-│       │   │       └── TestimonialCard.tsx # Quote, avatar (photo or initials), visible badge, edit/delete
+│       │   │   ├── TestimonialsPage.tsx       # DataTable: Shown/Hidden tabs, inline and bulk show/hide, export, bulk delete
+│       │   │   ├── useTestimonialColumns.tsx  # Columns; sort keys match the backend whitelist
+│       │   │   └── components/                # TestimonialMobileRow, TestimonialRowActions
+│       │   ├── testimonial-form/TestimonialFormPage.tsx # /admin/testimonials/new and /:id/edit
 │       │   ├── LoginPage.tsx          # Admin login form (dark mode aware)
 │       │   ├── ClassesPage.tsx        # Grid, 9/page, capacity bar, add/edit modal wired
 │       │   ├── GalleryPage.tsx        # Grid, 9/page, photo thumbnail, visible badge, add/edit modal wired
@@ -177,7 +176,7 @@ kindergarten-app/
 │       │   ├── announcementsStore.ts # page, search, categoryFilter, stateFilter, sort, order
 │       │   ├── feesStore.ts          # page, search, statusFilter, monthFilter, classFilter, sort, order
 │       │   ├── feePlansStore.ts      # page, search
-│       │   ├── testimonialsStore.ts  # page, search
+│       │   ├── testimonialsStore.ts  # page, search, visibilityFilter, sort, order
 │       │   ├── dailyReportsStore.ts  # selectedDate, classFilter, page, pendingChanges
 │       │   ├── artWallStore.ts       # page, search
 │       │   ├── inquiriesStore.ts     # page, search, statusFilter, dateFrom, dateTo, sort, order
@@ -191,6 +190,8 @@ kindergarten-app/
 │       │   │   ├── Pagination.tsx     # Smart pagination with ellipsis, dark mode aware
 │       │   │   ├── SearchBar.tsx      # Debounced 350ms, dark mode aware
 │       │   │   ├── ErrorBoundary.tsx  # Class component; wraps each admin page in App.tsx; shows "Try again" card
+│       │   │   ├── data-table/        # Shared DataTable and its parts (tabs, filters, bulk bar, RowMenu, StatusSelect, VisibilityToggle); see /admin-table
+│       │   │   ├── entry/             # Shared entry page parts (EntryPage, FormSection, FormField, SegmentedControl, RecordCard, ImageUploadField); see /admin-table
 │       │   │   ├── ImageCropDialog.tsx # Crop step (react-easy-crop) shown between picking a photo and uploading; shape = square|round|landscape|banner
 │       │   │   ├── UpdateBanner.tsx   # New-build strip (useVersionCheck); on the landing page and in the admin app the Reload tap also drops ReloadCurtain and leaves the sessionStorage hand-off flag
 │       │   │   ├── ReloadCurtain.tsx  # Sky-wash curtain with flipped scallop hem + blinking Mascot; phase enter (old build, holds while the SW installs) | exit (new build, grin then lift)
@@ -247,6 +248,7 @@ kindergarten-app/
 │       │   ├── locationContent.ts # safeMapEmbedUrl(), hasLocationContent() for Find Us and the wave chain — tested
 │       │   ├── uploadSchoolMedia.ts # SCHOOL_MEDIA_BUCKET; uploads principal/about/team photos and the registration QR to it under a folder prefix; uploadHeroVideo() puts the hero clip under hero/
 │       │   ├── heroVideo.ts       # checkHeroVideo() (MP4/WebM, HERO_VIDEO_MAX_MB = 20) + heroVideoExtension() — tested
+│       │   ├── storageFiles.ts    # storagePath(bucket, url), removeStorageFile(bucket, url) for the public photo buckets — tested
 │       │   ├── cropImage.ts       # CROP_SHAPES (aspect per display shape), cropImageFile() canvas crop → JPEG — tested
 │       │   ├── reloadCurtain.ts   # isCurtainPath() (landing + /admin/*), markCurtainHandoff(), hasCurtainHandoff() (pure, StrictMode-safe), clearCurtainHandoff() + curtain timings — tested
 │       │   └── version.ts         # APP_VERSION + APP_NAME (brand name single source of truth)
