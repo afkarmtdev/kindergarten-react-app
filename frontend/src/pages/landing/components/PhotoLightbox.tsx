@@ -1,4 +1,5 @@
 import { useEffect } from 'react'
+import { createPortal } from 'react-dom'
 import { X, ChevronLeft, ChevronRight } from 'lucide-react'
 import { useT } from '@/hooks/useT'
 
@@ -33,7 +34,9 @@ export function PhotoLightbox({ urls, index, onClose, onNavigate }: PhotoLightbo
 
   if (!isOpen) return null
 
-  return (
+  // Portalled to body: rendered in place, a parent's space-y-* margin lands on
+  // this fixed overlay and leaves an undimmed strip along the top of the screen.
+  return createPortal(
     <div
       className="fixed inset-0 z-50 flex items-center justify-center bg-black/80 backdrop-blur-sm p-4"
       onClick={onClose}
@@ -81,6 +84,7 @@ export function PhotoLightbox({ urls, index, onClose, onNavigate }: PhotoLightbo
           </>
         )}
       </div>
-    </div>
+    </div>,
+    document.body
   )
 }

@@ -41,6 +41,7 @@ A `gallery_items` row is one photo for the website: the photo (required, cropped
 - Saves, toggles and deletes invalidate `['gallery-public']`. The entry page's own query key is `['gallery-item', id]`, outside the `['gallery']` prefix, so the optimistic list removal never touches it.
 - The API refuses `photo_url: null` and anything that is not a URL; a record cannot lose its photo.
 - Before 2026-12-13 the popup deleted the old photo as soon as a new one was uploaded, before saving: closing without saving left the record pointing at a deleted file. Keep the delete-after-save order.
+- `PhotoLightbox` portals to `document.body`. Rendered in place inside the page root (`space-y-5`), the spacing margin lands on its `fixed inset-0` overlay and leaves an undimmed strip along the top of the screen. Any fixed overlay rendered as a later child of a `space-y-*` parent has the same problem.
 
 ---
 
@@ -54,4 +55,5 @@ A `gallery_items` row is one photo for the website: the photo (required, cropped
 
 ## Change log
 
+- 2026-12-13: Lightbox portals to body, fixing the undimmed strip along the top of the screen.
 - 2026-12-13: Converted to the data table and entry page (a card grid and popup before): 4:3 thumbnail that opens the lightbox, sort, Shown and Hidden tabs, inline and bulk show/hide, CSV export (photo link as an export-only column), bulk delete, limit up to 100. Stricter validation (photo URL, caption 300, order 0 to 9999), UUID check on every id route. The old photo is deleted only after a save. Page moved to `pages/gallery/`.
