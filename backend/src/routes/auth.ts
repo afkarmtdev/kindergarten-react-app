@@ -1,7 +1,7 @@
 import { Hono } from 'hono'
 import { zValidator } from '@hono/zod-validator'
 import { z } from 'zod'
-import { supabase } from '../db/supabase'
+import { createAuthClient, supabase } from '../db/supabase'
 import { logger } from '../lib/logger'
 
 const auth = new Hono()
@@ -47,7 +47,8 @@ auth.post('/login', zValidator('json', loginSchema), async (c) => {
 
   const { email, password } = c.req.valid('json')
 
-  const { data, error } = await supabase.auth.signInWithPassword({
+  // A throwaway client: signing in on the shared one would make every later query run as this user.
+  const { data, error } = await createAuthClient().auth.signInWithPassword({
     email,
     password,
   })

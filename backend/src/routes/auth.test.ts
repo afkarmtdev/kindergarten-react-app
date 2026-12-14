@@ -4,6 +4,7 @@
 
 import { describe, test, expect, beforeEach, mock } from 'bun:test'
 import {
+  mockAuthClient,
   mockSupabase,
   setAuthGetUser,
   setAuthLogin,
@@ -11,11 +12,21 @@ import {
   clearMockResponses,
 } from '../test-utils/mockSupabase'
 
-mock.module('../db/supabase', () => ({ supabase: mockSupabase }))
+let authClientsMade = 0
+mock.module('../db/supabase', () => ({
+  supabase: mockSupabase,
+  createAuthClient: () => {
+    authClientsMade++
+    return mockAuthClient
+  },
+}))
 
 import auth from './auth'
 
-beforeEach(() => clearMockResponses())
+beforeEach(() => {
+  clearMockResponses()
+  authClientsMade = 0
+})
 
 const validUser = { id: 'user-1', email: 'admin@school.my' }
 const validSession = { access_token: 'tok-123', expires_at: 9999999999 }
@@ -40,6 +51,27 @@ describe('POST /login', () => {
     const json = await res.json()
     expect(json.user.email).toBe('admin@school.my')
     expect(json.session.access_token).toBe('tok-123')
+  })
+
+  // Signing in on the shared service-role client made every later query run as that user,
+  // so the next GET /access/me found no staff row and the admin opened with no permissions.
+  test('signs in on a fresh client each time, never on the shared service-role client', async () => {
+    setAuthLogin({
+      data: { user: validUser, session: validSession },
+      error: null,
+    })
+
+    for (let i = 0; i < 2; i++) {
+      const res = await auth.request('/login', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', 'x-forwarded-for': '192.168.1.42' },
+        body: JSON.stringify({ email: 'admin@school.my', password: 'secret123' }),
+      })
+      expect(res.status).toBe(200)
+    }
+
+    expect(authClientsMade).toBe(2)
+    expect('signInWithPassword' in mockSupabase.auth).toBe(false)
   })
 
   test('returns 401 on invalid credentials', async () => {

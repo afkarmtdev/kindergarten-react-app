@@ -62,7 +62,7 @@ export function setAuthGetUser(response: AuthUserResponse) {
   authGetUserResponse = response
 }
 
-/** Set what `supabase.auth.signInWithPassword()` returns. */
+/** Set what `createAuthClient().auth.signInWithPassword()` returns. */
 export function setAuthLogin(response: AuthLoginResponse) {
   authLoginResponse = response
 }
@@ -158,9 +158,10 @@ export const mockSupabase = {
     const response = rpcResponses[name] ?? { data: null, error: null }
     return Promise.resolve({ data: response.data, error: response.error })
   },
+  // No signInWithPassword here on purpose: signing in on the shared service-role client makes
+  // every later query run as that user. Sign-in goes through createAuthClient (mockAuthClient).
   auth: {
     getUser: () => Promise.resolve(authGetUserResponse),
-    signInWithPassword: () => Promise.resolve(authLoginResponse),
     signOut: () => Promise.resolve({ error: authSignOutError }),
     admin: {
       listUsers: () =>
@@ -172,5 +173,12 @@ export const mockSupabase = {
       updateUserById: () =>
         Promise.resolve(adminResponses.updateUserById ?? { data: { user: null }, error: null }),
     },
+  },
+}
+
+/** The fake throwaway sign-in client: `mock.module(..., () => ({ createAuthClient: () => mockAuthClient }))`. */
+export const mockAuthClient = {
+  auth: {
+    signInWithPassword: () => Promise.resolve(authLoginResponse),
   },
 }
