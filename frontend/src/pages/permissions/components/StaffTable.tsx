@@ -1,4 +1,3 @@
-import type { ReactNode } from 'react'
 import { useQuery } from '@tanstack/react-query'
 import { UserRound } from 'lucide-react'
 import { permissionsApi } from '@/lib/api'
@@ -21,7 +20,7 @@ const DEFAULT_LIMIT = 20
 const NO_SORT = { key: 'name', order: 'asc' as const }
 
 /** Every Supabase Auth login with its role, sorted by name on the server */
-export function StaffTable({ tabs }: { tabs: ReactNode }) {
+export function StaffTable() {
   const t = useT()
   const columns = useStaffColumns()
   const limit = useTablePrefsStore((s) => s.limits[TABLE_ID] ?? DEFAULT_LIMIT)
@@ -66,7 +65,6 @@ export function StaffTable({ tabs }: { tabs: ReactNode }) {
       limit={limit}
       onPageChange={setPage}
       selectionKey={JSON.stringify(filters)}
-      tabs={tabs}
       filters={
         <>
           <div className="w-full md:w-72">

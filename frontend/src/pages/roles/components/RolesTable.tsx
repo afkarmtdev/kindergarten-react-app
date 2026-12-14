@@ -1,4 +1,4 @@
-import { useState, type ReactNode } from 'react'
+import { useState } from 'react'
 import { useQuery } from '@tanstack/react-query'
 import { ShieldCheck } from 'lucide-react'
 import { permissionsApi } from '@/lib/api'
@@ -13,12 +13,13 @@ import { useRoleColumns } from '../useRoleColumns'
 import { RoleMobileRow } from './RoleMobileRow'
 import { RoleRowActions } from './RoleRowActions'
 
+// Id kept from when this was a Permissions tab, so saved page sizes carry over
 const TABLE_ID = 'permissions-roles'
 const DEFAULT_LIMIT = 20
 const NO_SORT = { key: 'name', order: 'asc' as const }
 
 /** Built-in roles first, then custom ones by name; a school has few, so they page locally */
-export function RolesTable({ tabs }: { tabs: ReactNode }) {
+export function RolesTable() {
   const t = useT()
   const columns = useRoleColumns()
   const limit = useTablePrefsStore((s) => s.limits[TABLE_ID] ?? DEFAULT_LIMIT)
@@ -58,7 +59,6 @@ export function RolesTable({ tabs }: { tabs: ReactNode }) {
         limit={limit}
         onPageChange={setPage}
         selectionKey="roles"
-        tabs={tabs}
         rowActions={(r) => <RoleRowActions role={r} onDelete={setDeleting} />}
         mobileRow={(r) => <RoleMobileRow role={r} />}
         emptyState={<EmptyState icon={ShieldCheck} title={t('noResultsFound')} />}

@@ -26,11 +26,12 @@ import {
   PanelLeftClose,
   PanelLeftOpen,
   ShieldCheck,
+  KeyRound,
 } from 'lucide-react'
 import { useState, useEffect, useCallback } from 'react'
 import { useAuth } from '@/hooks/useAuth'
 import { useAccess } from '@/hooks/useAccess'
-import { moduleForPath, PERMISSIONS_PATH } from '@/lib/adminModules'
+import { moduleForPath, PERMISSIONS_PATH, ROLES_PATH, SUPERADMIN_PATHS } from '@/lib/adminModules'
 import { roleName } from '@/lib/roleLabel'
 import { useSchoolInfo } from '@/hooks/useSchoolInfo'
 import { CommandPalette } from '@/components/ui/CommandPalette'
@@ -123,14 +124,15 @@ export function AdminLayout() {
         { to: '/admin/careers', icon: Briefcase, label: t('careers') },
         { to: '/admin/settings', icon: Settings, label: t('settingsPage') },
         { to: PERMISSIONS_PATH, icon: ShieldCheck, label: t('permissions') },
+        { to: ROLES_PATH, icon: KeyRound, label: t('rolesPage') },
       ],
     },
   ]
 
   // Only what the role can open: a module page needs its view grant, Settings needs a role
-  // (Appearance lives there), Permissions is superadmin only.
+  // (Appearance lives there), Permissions and Roles are superadmin only.
   const canOpen = (to: string) => {
-    if (to === PERMISSIONS_PATH) return isSuperadmin
+    if (SUPERADMIN_PATHS.includes(to)) return isSuperadmin
     const module = moduleForPath(to)
     return module ? can(module, 'view') : hasRole
   }

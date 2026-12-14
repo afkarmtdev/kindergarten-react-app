@@ -155,6 +155,9 @@ const JobApplicationFormPage = lazy(() =>
 const PermissionsPage = lazy(() =>
   import('@/pages/permissions/PermissionsPage').then((m) => ({ default: m.PermissionsPage }))
 )
+const RolesPage = lazy(() =>
+  import('@/pages/roles/RolesPage').then((m) => ({ default: m.RolesPage }))
+)
 const RoleFormPage = lazy(() =>
   import('@/pages/role-form/RoleFormPage').then((m) => ({ default: m.RoleFormPage }))
 )
@@ -511,14 +514,6 @@ export default function App() {
                 <Route path="settings" element={adminPage(<SettingsPage />, {})} />
                 <Route path="permissions" element={adminPage(<PermissionsPage />, SUPERADMIN)} />
                 <Route
-                  path="permissions/roles/new"
-                  element={adminPage(<RoleFormPage />, SUPERADMIN)}
-                />
-                <Route
-                  path="permissions/roles/:id/edit"
-                  element={adminPage(<RoleFormPage />, SUPERADMIN)}
-                />
-                <Route
                   path="permissions/staff/new"
                   element={adminPage(<StaffFormPage />, SUPERADMIN)}
                 />
@@ -526,6 +521,9 @@ export default function App() {
                   path="permissions/staff/:id/edit"
                   element={adminPage(<StaffFormPage />, SUPERADMIN)}
                 />
+                <Route path="roles" element={adminPage(<RolesPage />, SUPERADMIN)} />
+                <Route path="roles/new" element={adminPage(<RoleFormPage />, SUPERADMIN)} />
+                <Route path="roles/:id/edit" element={adminPage(<RoleFormPage />, SUPERADMIN)} />
               </Route>
 
               {/* Catch all */}

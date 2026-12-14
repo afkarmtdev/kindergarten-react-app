@@ -4,10 +4,10 @@ Moved out of CLAUDE.md. One summary per shipped module. Modules with a skill fil
 
 ## Permissions
 
-Roles (Superadmin, Teacher, Staff, plus custom) with View/Create/Edit/Delete per module, enforced by the API (deny by default) and mirrored in the UI. Superadmin-only Permissions page lists logins, assigns roles and invites staff by a copyable sign-in link. Detail: `.claude/commands/permissions.md`.
+Roles (Superadmin, Teacher, Staff, plus custom) with View/Create/Edit/Delete per module, enforced by the API (deny by default) and mirrored in the UI. Superadmin-only Permissions page lists logins, assigns roles and invites staff by a copyable sign-in link; the superadmin-only Roles page (`/admin/roles`) lists the roles and opens the grant grid. Detail: `.claude/commands/permissions.md`.
 
 - Backend: `middleware/permission.ts`, `lib/accessRules.ts`, `routes/permissions.ts`, `routes/access.ts`
-- Frontend: `pages/permissions/`, `pages/role-form/`, `pages/staff-form/`, `pages/SetPasswordPage.tsx`, `hooks/useAccess.ts`
+- Frontend: `pages/permissions/`, `pages/roles/`, `pages/role-form/`, `pages/staff-form/`, `pages/SetPasswordPage.tsx`, `hooks/useAccess.ts`
 - DB: `roles`, `role_permissions`, `staff_accounts` (see Database Schema)
 
 ## Document Numbering

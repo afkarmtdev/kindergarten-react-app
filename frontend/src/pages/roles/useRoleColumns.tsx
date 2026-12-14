@@ -29,7 +29,7 @@ export function useRoleColumns(): Column<Role>[] {
         cell: (r) => (
           <div className="flex items-center gap-2 min-w-0">
             <Link
-              to={`/admin/permissions/roles/${r.id}/edit`}
+              to={`/admin/roles/${r.id}/edit`}
               className="font-extrabold text-gray-900 dark:text-gray-100 truncate hover:text-ink-peach transition-colors"
             >
               {roleName(t, r)}

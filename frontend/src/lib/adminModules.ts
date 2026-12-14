@@ -24,6 +24,10 @@ export const ROUTE_MODULES: [prefix: string, module: PermissionModule][] = [
 ]
 
 export const PERMISSIONS_PATH = '/admin/permissions'
+export const ROLES_PATH = '/admin/roles'
+
+/** Sidebar pages only a superadmin opens: they have no row in the role grid */
+export const SUPERADMIN_PATHS = [PERMISSIONS_PATH, ROLES_PATH]
 
 export function moduleForPath(path: string): PermissionModule | null {
   for (const [prefix, module] of ROUTE_MODULES) {

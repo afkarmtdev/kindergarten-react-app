@@ -15,7 +15,7 @@ export function RoleRowActions({ role, onDelete }: RoleRowActionsProps) {
   return (
     <>
       <Link
-        to={`/admin/permissions/roles/${role.id}/edit`}
+        to={`/admin/roles/${role.id}/edit`}
         title={t('tableEdit')}
         aria-label={t('tableEdit')}
         className={rowActionButton}

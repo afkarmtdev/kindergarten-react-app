@@ -22,9 +22,9 @@ import { RecordCard } from '@/components/ui/entry/RecordCard'
 import type { PermissionMap, Role } from '@/types'
 import { PermissionGrid } from './components/PermissionGrid'
 
-const LIST_PATH = '/admin/permissions?tab=roles'
+const LIST_PATH = '/admin/roles'
 
-/** /admin/permissions/roles/new and /admin/permissions/roles/:id/edit (superadmin only) */
+/** /admin/roles/new and /admin/roles/:id/edit (superadmin only) */
 export function RoleFormPage() {
   const { id } = useParams<{ id: string }>()
   const isEdit = Boolean(id)
@@ -131,7 +131,7 @@ export function RoleFormPage() {
         <EmptyState icon={ShieldCheck} title={t('permRoleNotFound')} />
         <div className="text-center">
           <Link to={LIST_PATH} className="text-sm font-extrabold text-ink-peach">
-            {t('permissions')}
+            {t('rolesPage')}
           </Link>
         </div>
       </div>
@@ -145,7 +145,7 @@ export function RoleFormPage() {
     <>
       <EntryPage
         title={isEdit ? t('permRoleEditTitle') : t('permNewRole')}
-        crumbs={[{ label: t('permissions'), to: LIST_PATH }, { label: title }]}
+        crumbs={[{ label: t('rolesPage'), to: LIST_PATH }, { label: title }]}
         onBack={requestClose}
         dirty={isDirty}
         saving={save.isPending}

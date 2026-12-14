@@ -2,28 +2,28 @@ TRIGGER when: user mentions permissions, roles, role permissions, superadmin, te
 
 # permissions — Roles, grants and staff logins
 
-Who can see and change what in the admin. Three system roles (Superadmin, Teacher, Staff) plus custom roles; each role has View/Create/Edit/Delete per module. The API denies by default; the UI hides what the API would refuse. Only a superadmin sees the Permissions page.
+Who can see and change what in the admin. Three system roles (Superadmin, Teacher, Staff) plus custom roles; each role has View/Create/Edit/Delete per module. The API denies by default; the UI hides what the API would refuse. Only a superadmin sees the Permissions page (staff logins) and the Roles page (`/admin/roles`).
 
 ---
 
 ## Files
 
-| Layer    | File                                                                             | Role                                                                                                  |
-| -------- | -------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------- |
-| DB       | `supabase/migrations/20261213120000_staff_roles_permissions.sql`                 | Tables, seeds, superadmin backfill, `staff_can()`, RLS hardening                                      |
-| DB       | `supabase/migrations/20261213130000_storage_policies_by_role.sql`                | Storage writes and private reads gated per bucket by `staff_can()`                                    |
-| Types    | `packages/types/index.ts`                                                        | `PERMISSION_MODULES`, `MODULE_ACTIONS` (runtime constants), `Role`, `StaffAccount`, `StaffAccess`     |
-| Backend  | `backend/src/lib/accessRules.ts`                                                 | Method + path to requirement; `resolveRequirement`, `isAllowed`, `MOUNTED_PREFIXES`                   |
-| Backend  | `backend/src/lib/permissions.ts`                                                 | Grant maps: empty, full, `normalisePermissionMap`, rows to map and back                               |
-| Backend  | `backend/src/lib/staffAccess.ts`                                                 | `loadStaffAccess(userId)` with a 30 s cache, `clearStaffAccessCache()`                                |
-| Backend  | `backend/src/lib/staffAccounts.ts`                                               | Merge auth users with `staff_accounts`, status, in-memory search and paging                           |
-| Backend  | `backend/src/middleware/permission.ts`                                           | 401 / 403 / 500, sets `c.get('staffAccess')`                                                          |
-| Backend  | `backend/src/routes/access.ts`, `routes/permissions.ts`                          | `GET /api/access/me`; roles and staff CRUD, invite, sign-in link                                      |
-| Frontend | `hooks/useAccess.ts`                                                             | `useAccess()` (`can`, `isSuperadmin`, `hasRole`), `useCan(module)`                                    |
-| Frontend | `components/layout/RequireAccess.tsx`, `AdminHome.tsx`, `pages/NoAccessPage.tsx` | Route guard, `/admin` index redirect, no-access card                                                  |
-| Frontend | `lib/adminModules.ts`, `lib/permissionModules.ts`, `lib/roleLabel.ts`            | Path to module, grid labels and toggle rules, translated role names                                   |
-| Frontend | `pages/permissions/`, `pages/role-form/`, `pages/staff-form/`                    | Staff and Roles tabs (DataTable), role entry page with `PermissionGrid`, staff invite/edit entry page |
-| Frontend | `pages/SetPasswordPage.tsx`, `lib/authLink.ts`, `lib/supabaseClient.ts`          | Public `/admin/set-password`; `AUTH_LINK_HASH` captured before supabase-js reads the hash             |
+| Layer    | File                                                                             | Role                                                                                                                |
+| -------- | -------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------- |
+| DB       | `supabase/migrations/20261213120000_staff_roles_permissions.sql`                 | Tables, seeds, superadmin backfill, `staff_can()`, RLS hardening                                                    |
+| DB       | `supabase/migrations/20261213130000_storage_policies_by_role.sql`                | Storage writes and private reads gated per bucket by `staff_can()`                                                  |
+| Types    | `packages/types/index.ts`                                                        | `PERMISSION_MODULES`, `MODULE_ACTIONS` (runtime constants), `Role`, `StaffAccount`, `StaffAccess`                   |
+| Backend  | `backend/src/lib/accessRules.ts`                                                 | Method + path to requirement; `resolveRequirement`, `isAllowed`, `MOUNTED_PREFIXES`                                 |
+| Backend  | `backend/src/lib/permissions.ts`                                                 | Grant maps: empty, full, `normalisePermissionMap`, rows to map and back                                             |
+| Backend  | `backend/src/lib/staffAccess.ts`                                                 | `loadStaffAccess(userId)` with a 30 s cache, `clearStaffAccessCache()`                                              |
+| Backend  | `backend/src/lib/staffAccounts.ts`                                               | Merge auth users with `staff_accounts`, status, in-memory search and paging                                         |
+| Backend  | `backend/src/middleware/permission.ts`                                           | 401 / 403 / 500, sets `c.get('staffAccess')`                                                                        |
+| Backend  | `backend/src/routes/access.ts`, `routes/permissions.ts`                          | `GET /api/access/me`; roles and staff CRUD, invite, sign-in link                                                    |
+| Frontend | `hooks/useAccess.ts`                                                             | `useAccess()` (`can`, `isSuperadmin`, `hasRole`), `useCan(module)`                                                  |
+| Frontend | `components/layout/RequireAccess.tsx`, `AdminHome.tsx`, `pages/NoAccessPage.tsx` | Route guard, `/admin` index redirect, no-access card                                                                |
+| Frontend | `lib/adminModules.ts`, `lib/permissionModules.ts`, `lib/roleLabel.ts`            | Path to module, grid labels and toggle rules, translated role names                                                 |
+| Frontend | `pages/permissions/`, `pages/roles/`, `pages/role-form/`, `pages/staff-form/`    | Staff list, Roles list (each a DataTable page), role entry page with `PermissionGrid`, staff invite/edit entry page |
+| Frontend | `pages/SetPasswordPage.tsx`, `lib/authLink.ts`, `lib/supabaseClient.ts`          | Public `/admin/set-password`; `AUTH_LINK_HASH` captured before supabase-js reads the hash                           |
 
 ---
 
@@ -52,6 +52,7 @@ Who can see and change what in the admin. Three system roles (Superadmin, Teache
 - **RLS**: the migration dropped every `authenticated`-only table policy, so the browser cannot read tables with the publishable key. Attendance Realtime uses `staff_can('attendance', 'view')`. A new table that the frontend must read directly needs its own policy through `staff_can`.
 - **Storage** (the browser uploads with the user's JWT): each bucket maps to a module in `20261213130000`. Upload and overwrite need create or edit, remove needs edit or delete (replacing a photo removes the old file), and the private buckets (`payment-proofs`: fees, `resumes`: careers) need view to read or sign a URL. Settings buckets (`school-media`, `school-logo`) need settings edit. The public form's resume upload under `applications/` stays open to anyone. A new bucket needs a row in that mapping, in a new migration that repeats it.
 - **Student timeline** filters each source by the viewer's view grant (`routes/students.ts`), so a teacher without fees view does not see fee events.
+- **Grid alignment**: `TableCheckbox` is a `flex` button, so a cell's `text-center` does not centre it. `PermissionGrid` wraps every box in `flex justify-center`; the All header carries an 18 px spacer so its label sits on the action labels' line.
 
 ---
 
@@ -68,3 +69,5 @@ Who can see and change what in the admin. Three system roles (Superadmin, Teache
 - 2026-12-13: Module built: roles with View/Create/Edit/Delete per module, staff invite by link, full server check, RLS hardening. Existing logins backfilled as superadmin.
 - 2026-12-13: Storage locked down by role: each bucket gated on its module (`20261213130000`); was open to any signed-in login.
 - 2026-12-14: Fixed admins opening with no permissions after login: `/auth/login` signed in on the shared service-role client, so the API queried as that user and RLS hid `staff_accounts`. Login now uses `createAuthClient()`.
+- 2026-12-14: Role grid checkboxes centred under their column headers (they sat at the left edge of each cell).
+- 2026-12-14: Roles moved from a Permissions tab to its own sidebar page: `/admin/roles`, `/admin/roles/new`, `/admin/roles/:id/edit`, still superadmin only (`SUPERADMIN_PATHS` in `adminModules.ts`). `/admin/permissions?tab=roles` redirects there. API paths stay under `/api/permissions/roles`.

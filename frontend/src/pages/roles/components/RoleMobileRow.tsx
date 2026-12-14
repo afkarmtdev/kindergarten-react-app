@@ -11,7 +11,7 @@ export function RoleMobileRow({ role: r }: { role: Role }) {
   const t = useT()
   const summary = useAccessSummary()
   return (
-    <Link to={`/admin/permissions/roles/${r.id}/edit`} className="flex items-start gap-3">
+    <Link to={`/admin/roles/${r.id}/edit`} className="flex items-start gap-3">
       <div className="flex-1 min-w-0 space-y-1">
         <div className="flex items-center justify-between gap-2">
           <p className="font-extrabold text-gray-900 dark:text-gray-100 truncate">
