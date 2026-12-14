@@ -34,19 +34,23 @@ const cell = 'w-16 text-center'
 export function PermissionGrid({ value, onChange, readOnly = false }: PermissionGridProps) {
   const t = useT()
 
-  const box = (checked: boolean, indeterminate: boolean, label: string, onToggle: () => void) =>
-    readOnly ? (
-      <span className="inline-flex opacity-70" aria-label={label}>
-        <CheckboxMark checked={checked} indeterminate={indeterminate} />
-      </span>
-    ) : (
-      <TableCheckbox
-        checked={checked}
-        indeterminate={indeterminate}
-        label={label}
-        onChange={onToggle}
-      />
-    )
+  // Centred by a flex row: the checkbox button is itself flex, so the cell's text-center misses it
+  const box = (checked: boolean, indeterminate: boolean, label: string, onToggle: () => void) => (
+    <div className="flex justify-center">
+      {readOnly ? (
+        <span className="inline-flex opacity-70" aria-label={label}>
+          <CheckboxMark checked={checked} indeterminate={indeterminate} />
+        </span>
+      ) : (
+        <TableCheckbox
+          checked={checked}
+          indeterminate={indeterminate}
+          label={label}
+          onChange={onToggle}
+        />
+      )}
+    </div>
+  )
 
   return (
     <div className="sm:col-span-2">
@@ -73,7 +77,11 @@ export function PermissionGrid({ value, onChange, readOnly = false }: Permission
                 )
               })}
               <th className={`${cell} py-3 pr-2`}>
-                <span className={eyebrow}>{t('permRowAll')}</span>
+                {/* Spacer the size of a checkbox keeps this label on the action labels' line */}
+                <div className="flex flex-col items-center gap-1.5">
+                  <span className={eyebrow}>{t('permRowAll')}</span>
+                  <span className="h-[18px]" aria-hidden />
+                </div>
               </th>
             </tr>
           </thead>
